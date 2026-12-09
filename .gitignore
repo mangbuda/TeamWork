@@ -1,0 +1,18 @@
+# Dependencies & Build
+node_modules/
+dist/
+iis-publish/
+iis-host/bin/
+iis-host/obj/
+
+# Local SQLite database & sensitive migration/env files
+data/
+.env
+.env.local
+.env.*.local
+supabase-migrate.sql
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
