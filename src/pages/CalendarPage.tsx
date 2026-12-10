@@ -23,6 +23,7 @@ import {
 } from '../utils/date';
 import { Avatar } from '../components/Avatar';
 import { TaskModal } from '../components/TaskModal';
+import { getTaskProgress } from '../utils/progress';
 
 interface CalendarPageProps {
   clients: Client[];
@@ -451,6 +452,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                               {cellTasks.slice(0, 3).map((t) => {
                                 const isDone = t.status === 'Done';
                                 const bg = t.client_color || '#3B82F6';
+                                const prog = getTaskProgress(t);
                                 return (
                                   <div
                                     key={t.id}
@@ -459,6 +461,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                                     }`}
                                     style={{ backgroundColor: bg }}
                                   >
+                                    {prog ? `${prog.percent}% · ` : ''}
                                     {t.client_code ? `[${t.client_code}] ` : ''}
                                     {t.title}
                                   </div>

@@ -67,6 +67,8 @@ CREATE TABLE IF NOT EXISTS public.tasks (
   end_date TEXT NOT NULL,
   has_target_range INTEGER NOT NULL DEFAULT 0,
   include_weekend INTEGER NOT NULL DEFAULT 0,
+  target_value DOUBLE PRECISION,
+  progress_value DOUBLE PRECISION,
   created_at TEXT NOT NULL DEFAULT (NOW()::TEXT),
   updated_at TEXT NOT NULL DEFAULT (NOW()::TEXT)
 );
@@ -107,7 +109,7 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
   lines.push('-- 3. Insert Tasks');
   for (const t of tasks) {
     lines.push(
-      `INSERT INTO public.tasks (id, member_id, client_id, title, description, status, priority, start_date, end_date, has_target_range, include_weekend, created_at, updated_at) VALUES (${sqlNum(t.id)}, ${sqlNum(t.member_id)}, ${sqlNum(t.client_id, null)}, ${sqlStr(t.title)}, ${sqlStr(t.description || '')}, ${sqlStr(t.status || 'In Progress')}, ${sqlStr(t.priority || 'Medium')}, ${sqlStr(t.start_date)}, ${sqlStr(t.end_date)}, ${sqlNum(t.has_target_range, 0)}, ${sqlNum(t.include_weekend, 0)}, ${sqlStr(t.created_at || new Date().toISOString())}, ${sqlStr(t.updated_at || new Date().toISOString())});`
+      `INSERT INTO public.tasks (id, member_id, client_id, title, description, status, priority, start_date, end_date, has_target_range, include_weekend, target_value, progress_value, created_at, updated_at) VALUES (${sqlNum(t.id)}, ${sqlNum(t.member_id)}, ${sqlNum(t.client_id, null)}, ${sqlStr(t.title)}, ${sqlStr(t.description || '')}, ${sqlStr(t.status || 'In Progress')}, ${sqlStr(t.priority || 'Medium')}, ${sqlStr(t.start_date)}, ${sqlStr(t.end_date)}, ${sqlNum(t.has_target_range, 0)}, ${sqlNum(t.include_weekend, 0)}, ${sqlNum(t.target_value, null)}, ${sqlNum(t.progress_value, null)}, ${sqlStr(t.created_at || new Date().toISOString())}, ${sqlStr(t.updated_at || new Date().toISOString())});`
     );
   }
   lines.push('');

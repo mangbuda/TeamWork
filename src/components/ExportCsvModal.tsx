@@ -4,6 +4,7 @@ import type { Client, Member, Task } from '../types';
 import { api } from '../api';
 import { Avatar } from './Avatar';
 import { formatReadableDate, getTodayYMD, toYMD } from '../utils/date';
+import { getTaskProgress } from '../utils/progress';
 
 interface ExportCsvModalProps {
   open: boolean;
@@ -166,10 +167,14 @@ export const ExportCsvModal: React.FC<ExportCsvModalProps> = ({
           'Tanggal Selesai',
           'Status',
           'Prioritas',
+          'Target',
+          'Progress',
+          'Persentase (%)',
           'Catatan',
         ].join(delimiter)
       );
       for (const t of tasks) {
+        const prog = getTaskProgress(t);
         lines.push(
           [
             escapeCsvCell(t.member_name || '', delimiter),
@@ -180,6 +185,17 @@ export const ExportCsvModal: React.FC<ExportCsvModalProps> = ({
             escapeCsvCell(t.end_date, delimiter),
             escapeCsvCell(t.status, delimiter),
             escapeCsvCell(t.priority, delimiter),
+            escapeCsvCell(
+              t.target_value !== null && t.target_value !== undefined ? String(t.target_value) : '',
+              delimiter
+            ),
+            escapeCsvCell(
+              t.progress_value !== null && t.progress_value !== undefined
+                ? String(t.progress_value)
+                : '',
+              delimiter
+            ),
+            escapeCsvCell(prog ? `${prog.percent}%` : '', delimiter),
             escapeCsvCell(t.description || '', delimiter),
           ].join(delimiter)
         );

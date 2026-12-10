@@ -4,6 +4,7 @@ import type { Client, Member, Task, TaskPriority, TaskStatus } from '../types';
 import { Avatar } from './Avatar';
 import { ConfirmDialog, type ConfirmVariant } from './ConfirmDialog';
 import { formatReadableDate, isWeekend } from '../utils/date';
+import { formatNum, getTaskProgress } from '../utils/progress';
 import { api } from '../api';
 
 interface TaskModalProps {
@@ -65,6 +66,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [includeWeekend, setIncludeWeekend] = useState(false);
+  const [targetValue, setTargetValue] = useState('');
+  const [progressValue, setProgressValue] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [confirmState, setConfirmState] = useState<{
@@ -102,6 +105,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     setEndDate('');
     // Default OFF; otomatis ON jika klik tanggal Sabtu/Minggu di kalender
     setIncludeWeekend(isWeekend(date));
+    setTargetValue('');
+    setProgressValue('');
     setError('');
   }
 
@@ -121,6 +126,14 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setEndDate('');
     }
     setIncludeWeekend(Boolean(task.include_weekend));
+    setTargetValue(
+      task.target_value !== null && task.target_value !== undefined ? String(task.target_value) : ''
+    );
+    setProgressValue(
+      task.progress_value !== null && task.progress_value !== undefined
+        ? String(task.progress_value)
+        : ''
+    );
     setError('');
   }
 
@@ -162,6 +175,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
             start_date: startDate,
             end_date: endDate,
             include_weekend: includeWeekend ? 1 : 0,
+            target_value: targetValue.trim() !== '' ? Number(targetValue) : null,
+            progress_value: progressValue.trim() !== '' ? Number(progressValue) : null,
             clicked_date: date,
           };
           if (editingTask) {
@@ -329,6 +344,34 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                               {t.description}
                             </p>
                           )}
+                          {(() => {
+                            const prog = getTaskProgress(t);
+                            if (!prog) return null;
+                            return (
+                              <div className="mt-2 max-w-xs">
+                                <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
+                                  <span className="text-slate-600">
+                                    Progress: {formatNum(prog.progress)} / {formatNum(prog.target)}
+                                  </span>
+                                  <span
+                                    className={
+                                      prog.percent >= 100 ? 'text-emerald-600' : 'text-blue-600'
+                                    }
+                                  >
+                                    {prog.percent}%
+                                  </span>
+                                </div>
+                                <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full transition-all ${
+                                      prog.percent >= 100 ? 'bg-emerald-500' : 'bg-blue-600'
+                                    }`}
+                                    style={{ width: `${prog.barPercent}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })()}
                           <div className="flex items-center gap-3 mt-1.5 text-[11px] text-slate-400">
                             <span className="inline-flex items-center gap-1">
                               <CalendarRange className="w-3 h-3" />
@@ -519,6 +562,77 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                     }`}
                   />
                 </button>
+              </div>
+
+              {/* Target & Progress (Opsional) */}
+              <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Target (Angka, Opsional)
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      value={targetValue}
+                      onChange={(e) => setTargetValue(e.target.value)}
+                      placeholder="Contoh: 100"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Progress (Angka, Opsional)
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      value={progressValue}
+                      onChange={(e) => setProgressValue(e.target.value)}
+                      placeholder="Contoh: 40"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+                {(() => {
+                  const preview = getTaskProgress({
+                    target_value: targetValue.trim() !== '' ? Number(targetValue) : null,
+                    progress_value: progressValue.trim() !== '' ? Number(progressValue) : null,
+                  });
+                  if (!preview) {
+                    return (
+                      <p className="text-[11px] text-slate-400">
+                        Isi <strong>Target</strong> (angka &gt; 0) untuk menampilkan persentase pencapaian di dashboard.
+                      </p>
+                    );
+                  }
+                  return (
+                    <div>
+                      <div className="flex items-center justify-between text-xs font-semibold mb-1">
+                        <span className="text-slate-600">
+                          Pencapaian: {formatNum(preview.progress)} / {formatNum(preview.target)}
+                        </span>
+                        <span
+                          className={
+                            preview.percent >= 100 ? 'text-emerald-600' : 'text-blue-600'
+                          }
+                        >
+                          {preview.percent}%
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            preview.percent >= 100 ? 'bg-emerald-500' : 'bg-blue-600'
+                          }`}
+                          style={{ width: `${preview.barPercent}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div>

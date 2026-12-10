@@ -47,6 +47,8 @@ db.exec(`
     end_date TEXT NOT NULL,
     has_target_range INTEGER NOT NULL DEFAULT 0,
     include_weekend INTEGER NOT NULL DEFAULT 0,
+    target_value REAL,
+    progress_value REAL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE,
@@ -57,8 +59,15 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_tasks_dates ON tasks(start_date, end_date);
 `);
 
-// Auto-migration for existing databases without include_weekend column
+// Auto-migration for existing databases
 const taskCols = db.prepare('PRAGMA table_info(tasks)').all() as Array<{ name: string }>;
-if (!taskCols.some((c) => c.name === 'include_weekend')) {
+const colNames = new Set(taskCols.map((c) => c.name));
+if (!colNames.has('include_weekend')) {
   db.exec('ALTER TABLE tasks ADD COLUMN include_weekend INTEGER NOT NULL DEFAULT 0;');
+}
+if (!colNames.has('target_value')) {
+  db.exec('ALTER TABLE tasks ADD COLUMN target_value REAL;');
+}
+if (!colNames.has('progress_value')) {
+  db.exec('ALTER TABLE tasks ADD COLUMN progress_value REAL;');
 }

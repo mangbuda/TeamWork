@@ -29,6 +29,12 @@ function isWeekendStr(ymd: string): boolean {
   return day === 0 || day === 6;
 }
 
+function parseOptionalNumber(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
 function makeDefaultAvatar(name: string, color: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   const initials = parts.length >= 2
@@ -291,14 +297,31 @@ app.post('/api/tasks', (req, res) => {
       : start_date === end_date && isWeekendStr(start_date)
       ? 1
       : 0;
+  const target_value = parseOptionalNumber(body.target_value);
+  const progress_value = parseOptionalNumber(body.progress_value);
   const now = new Date().toISOString();
 
   const info = db
     .prepare(`
-      INSERT INTO tasks (member_id, client_id, title, description, status, priority, start_date, end_date, has_target_range, include_weekend, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO tasks (member_id, client_id, title, description, status, priority, start_date, end_date, has_target_range, include_weekend, target_value, progress_value, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
-    .run(memberId, clientId, title, description, status, priority, start_date, end_date, has_target_range, include_weekend, now, now);
+    .run(
+      memberId,
+      clientId,
+      title,
+      description,
+      status,
+      priority,
+      start_date,
+      end_date,
+      has_target_range,
+      include_weekend,
+      target_value,
+      progress_value,
+      now,
+      now
+    );
 
   const created = db.prepare(`${TASK_SELECT} WHERE t.id = ?`).get(info.lastInsertRowid);
   res.status(201).json(created);
@@ -394,6 +417,14 @@ app.put('/api/tasks/:id', (req, res) => {
         ? 1
         : 0
       : Number(existing.include_weekend ?? 0);
+  const target_value =
+    body.target_value !== undefined
+      ? parseOptionalNumber(body.target_value)
+      : (existing.target_value as number | null) ?? null;
+  const progress_value =
+    body.progress_value !== undefined
+      ? parseOptionalNumber(body.progress_value)
+      : (existing.progress_value as number | null) ?? null;
 
   if (body.start_date !== undefined || body.end_date !== undefined) {
     const resolved = resolveDates(body, String(existing.start_date));
@@ -405,9 +436,24 @@ app.put('/api/tasks/:id', (req, res) => {
   const now = new Date().toISOString();
   db.prepare(`
     UPDATE tasks
-    SET member_id = ?, client_id = ?, title = ?, description = ?, status = ?, priority = ?, start_date = ?, end_date = ?, has_target_range = ?, include_weekend = ?, updated_at = ?
+    SET member_id = ?, client_id = ?, title = ?, description = ?, status = ?, priority = ?, start_date = ?, end_date = ?, has_target_range = ?, include_weekend = ?, target_value = ?, progress_value = ?, updated_at = ?
     WHERE id = ?
-  `).run(memberId, clientId, title, description, status, priority, start_date, end_date, has_target_range, include_weekend, now, id);
+  `).run(
+    memberId,
+    clientId,
+    title,
+    description,
+    status,
+    priority,
+    start_date,
+    end_date,
+    has_target_range,
+    include_weekend,
+    target_value,
+    progress_value,
+    now,
+    id
+  );
 
   const updated = db.prepare(`${TASK_SELECT} WHERE t.id = ?`).get(id);
   res.json(updated);

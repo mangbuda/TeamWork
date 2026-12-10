@@ -12,6 +12,7 @@ import {
 import { api } from '../api';
 import type { Client, Member, MonthlyDashboardData, Task } from '../types';
 import { MONTHS_ID, formatReadableDate, getTodayYMD, isWeekend } from '../utils/date';
+import { formatNum, getTaskProgress } from '../utils/progress';
 import { Avatar } from '../components/Avatar';
 import { TaskModal, StatusIcon, statusBadgeClass } from '../components/TaskModal';
 
@@ -291,6 +292,38 @@ export const MonthlyDashboard: React.FC<MonthlyDashboardProps> = ({ clients }) =
                                       </span>
                                     )}
                                   </div>
+                                  {(() => {
+                                    const prog = getTaskProgress(t);
+                                    if (!prog) return null;
+                                    return (
+                                      <div className="mt-2">
+                                        <div className="flex items-center justify-between text-[10px] font-semibold mb-0.5">
+                                          <span className="text-slate-500">
+                                            Target: {formatNum(prog.progress)} / {formatNum(prog.target)}
+                                          </span>
+                                          <span
+                                            className={
+                                              prog.percent >= 100
+                                                ? 'text-emerald-600'
+                                                : 'text-blue-600'
+                                            }
+                                          >
+                                            {prog.percent}%
+                                          </span>
+                                        </div>
+                                        <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                          <div
+                                            className={`h-full rounded-full ${
+                                              prog.percent >= 100
+                                                ? 'bg-emerald-500'
+                                                : 'bg-blue-600'
+                                            }`}
+                                            style={{ width: `${prog.barPercent}%` }}
+                                          />
+                                        </div>
+                                      </div>
+                                    );
+                                  })()}
                                 </div>
                               </div>
                             </button>
@@ -376,6 +409,39 @@ export const MonthlyDashboard: React.FC<MonthlyDashboardProps> = ({ clients }) =
                             </div>
 
                             <div className="flex items-center gap-2.5 shrink-0 flex-wrap justify-end">
+                              {(() => {
+                                const prog = getTaskProgress(t);
+                                if (!prog) return null;
+                                return (
+                                  <div
+                                    className="w-28 sm:w-32"
+                                    title={`Progress ${formatNum(prog.progress)} dari target ${formatNum(prog.target)} (${prog.percent}%)`}
+                                  >
+                                    <div className="flex items-center justify-between text-[10px] font-semibold mb-0.5">
+                                      <span className="text-slate-500">
+                                        {formatNum(prog.progress)}/{formatNum(prog.target)}
+                                      </span>
+                                      <span
+                                        className={
+                                          prog.percent >= 100
+                                            ? 'text-emerald-600'
+                                            : 'text-blue-600'
+                                        }
+                                      >
+                                        {prog.percent}%
+                                      </span>
+                                    </div>
+                                    <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                      <div
+                                        className={`h-full rounded-full ${
+                                          prog.percent >= 100 ? 'bg-emerald-500' : 'bg-blue-600'
+                                        }`}
+                                        style={{ width: `${prog.barPercent}%` }}
+                                      />
+                                    </div>
+                                  </div>
+                                );
+                              })()}
                               {t.client_name && (
                                 <span
                                   className="px-2 py-0.5 rounded-full text-[11px] font-semibold text-white"

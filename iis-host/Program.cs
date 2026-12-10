@@ -57,6 +57,8 @@ void InitDb()
             end_date TEXT NOT NULL,
             has_target_range INTEGER NOT NULL DEFAULT 0,
             include_weekend INTEGER NOT NULL DEFAULT 0,
+            target_value REAL,
+            progress_value REAL,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE,
@@ -67,25 +69,33 @@ void InitDb()
     ";
     cmd.ExecuteNonQuery();
 
-    // Auto-migration for existing databases without include_weekend column
+    // Auto-migration for existing databases
     using var pragmaCmd = conn.CreateCommand();
     pragmaCmd.CommandText = "PRAGMA table_info(tasks);";
-    bool hasIncludeWeekend = false;
+    var cols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     using (var rdr = pragmaCmd.ExecuteReader())
     {
         while (rdr.Read())
         {
-            if (string.Equals(rdr.GetString(1), "include_weekend", StringComparison.OrdinalIgnoreCase))
-            {
-                hasIncludeWeekend = true;
-                break;
-            }
+            cols.Add(rdr.GetString(1));
         }
     }
-    if (!hasIncludeWeekend)
+    if (!cols.Contains("include_weekend"))
     {
         using var alterCmd = conn.CreateCommand();
         alterCmd.CommandText = "ALTER TABLE tasks ADD COLUMN include_weekend INTEGER NOT NULL DEFAULT 0;";
+        alterCmd.ExecuteNonQuery();
+    }
+    if (!cols.Contains("target_value"))
+    {
+        using var alterCmd = conn.CreateCommand();
+        alterCmd.CommandText = "ALTER TABLE tasks ADD COLUMN target_value REAL;";
+        alterCmd.ExecuteNonQuery();
+    }
+    if (!cols.Contains("progress_value"))
+    {
+        using var alterCmd = conn.CreateCommand();
+        alterCmd.CommandText = "ALTER TABLE tasks ADD COLUMN progress_value REAL;";
         alterCmd.ExecuteNonQuery();
     }
 }
@@ -153,6 +163,18 @@ static long? GetLong(JsonObject? obj, string key)
     if (node.GetValueKind() == JsonValueKind.True) return 1;
     if (node.GetValueKind() == JsonValueKind.False) return 0;
     if (long.TryParse(node.ToString(), out var val)) return val;
+    return null;
+}
+
+static double? GetDouble(JsonObject? obj, string key)
+{
+    if (obj is null || !obj.ContainsKey(key) || obj[key] is null) return null;
+    var node = obj[key]!;
+    if (node.GetValueKind() == JsonValueKind.Number) return node.GetValue<double>();
+    var s = node.ToString().Trim();
+    if (string.IsNullOrEmpty(s)) return null;
+    if (double.TryParse(s, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var val))
+        return val;
     return null;
 }
 
@@ -453,13 +475,15 @@ app.MapPost("/api/tasks", async (HttpRequest req) =>
     long includeWeekend = body?.ContainsKey("include_weekend") == true
         ? ((GetLong(body, "include_weekend") ?? 0) != 0 ? 1L : 0L)
         : (startDate == endDate && IsWeekendStr(startDate) ? 1L : 0L);
+    var targetVal = GetDouble(body, "target_value");
+    var progressVal = GetDouble(body, "progress_value");
     var now = DateTime.UtcNow.ToString("O");
 
     using var conn = OpenDb();
     using var cmd = conn.CreateCommand();
     cmd.CommandText = @"
-        INSERT INTO tasks (member_id, client_id, title, description, status, priority, start_date, end_date, has_target_range, include_weekend, created_at, updated_at)
-        VALUES ($mid, $cid, $t, $d, $st, $pr, $sd, $ed, $hr, $iw, $now, $now);
+        INSERT INTO tasks (member_id, client_id, title, description, status, priority, start_date, end_date, has_target_range, include_weekend, target_value, progress_value, created_at, updated_at)
+        VALUES ($mid, $cid, $t, $d, $st, $pr, $sd, $ed, $hr, $iw, $tv, $pv, $now, $now);
         SELECT last_insert_rowid();";
     cmd.Parameters.AddWithValue("$mid", memberId.Value);
     cmd.Parameters.AddWithValue("$cid", clientId.HasValue && clientId.Value > 0 ? clientId.Value : DBNull.Value);
@@ -471,6 +495,8 @@ app.MapPost("/api/tasks", async (HttpRequest req) =>
     cmd.Parameters.AddWithValue("$ed", endDate);
     cmd.Parameters.AddWithValue("$hr", hasRange);
     cmd.Parameters.AddWithValue("$iw", includeWeekend);
+    cmd.Parameters.AddWithValue("$tv", targetVal.HasValue ? targetVal.Value : DBNull.Value);
+    cmd.Parameters.AddWithValue("$pv", progressVal.HasValue ? progressVal.Value : DBNull.Value);
     cmd.Parameters.AddWithValue("$now", now);
     var id = (long)cmd.ExecuteScalar()!;
 
@@ -607,6 +633,20 @@ app.MapPut("/api/tasks/{id:long}", async (long id, HttpRequest req) =>
         ? ((GetLong(body, "include_weekend") ?? 0) != 0 ? 1L : 0L)
         : (existing.ContainsKey("include_weekend") && existing["include_weekend"] is not null ? Convert.ToInt64(existing["include_weekend"]) : 0L);
 
+    object targetValObj = existing.ContainsKey("target_value") && existing["target_value"] is not null ? existing["target_value"]! : DBNull.Value;
+    if (body?.ContainsKey("target_value") == true)
+    {
+        var tv = GetDouble(body, "target_value");
+        targetValObj = tv.HasValue ? tv.Value : DBNull.Value;
+    }
+
+    object progressValObj = existing.ContainsKey("progress_value") && existing["progress_value"] is not null ? existing["progress_value"]! : DBNull.Value;
+    if (body?.ContainsKey("progress_value") == true)
+    {
+        var pv = GetDouble(body, "progress_value");
+        progressValObj = pv.HasValue ? pv.Value : DBNull.Value;
+    }
+
     if (body?.ContainsKey("start_date") == true || body?.ContainsKey("end_date") == true)
     {
         var resolved = ResolveDates(body, startDate);
@@ -620,7 +660,8 @@ app.MapPut("/api/tasks/{id:long}", async (long id, HttpRequest req) =>
     updCmd.CommandText = @"
         UPDATE tasks
         SET member_id = $mid, client_id = $cid, title = $t, description = $d, status = $st, priority = $pr,
-            start_date = $sd, end_date = $ed, has_target_range = $hr, include_weekend = $iw, updated_at = $now
+            start_date = $sd, end_date = $ed, has_target_range = $hr, include_weekend = $iw,
+            target_value = $tv, progress_value = $pv, updated_at = $now
         WHERE id = $id";
     updCmd.Parameters.AddWithValue("$mid", memberId);
     updCmd.Parameters.AddWithValue("$cid", clientIdVal);
@@ -632,6 +673,8 @@ app.MapPut("/api/tasks/{id:long}", async (long id, HttpRequest req) =>
     updCmd.Parameters.AddWithValue("$ed", endDate);
     updCmd.Parameters.AddWithValue("$hr", hasRange);
     updCmd.Parameters.AddWithValue("$iw", includeWeekend);
+    updCmd.Parameters.AddWithValue("$tv", targetValObj);
+    updCmd.Parameters.AddWithValue("$pv", progressValObj);
     updCmd.Parameters.AddWithValue("$now", now);
     updCmd.Parameters.AddWithValue("$id", id);
     updCmd.ExecuteNonQuery();

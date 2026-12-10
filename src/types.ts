@@ -33,6 +33,8 @@ export interface Task {
   end_date: string;
   has_target_range: number;
   include_weekend?: number;
+  target_value?: number | null;
+  progress_value?: number | null;
   created_at: string;
   updated_at: string;
   member_name?: string;

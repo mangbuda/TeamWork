@@ -71,6 +71,12 @@ function flattenTask(row: RawSupabaseTask): Task {
   };
 }
 
+function parseOptNum(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
 const SB_TASK_SELECT =
   '*, members:member_id(name, avatar_url, is_active), clients:client_id(name, code, color)';
 
@@ -278,6 +284,8 @@ const supabaseApi = {
         end_date,
         has_target_range,
         include_weekend,
+        target_value: parseOptNum(payload.target_value),
+        progress_value: parseOptNum(payload.progress_value),
         created_at: now,
         updated_at: now,
       })
@@ -395,6 +403,14 @@ const supabaseApi = {
               ? 1
               : 0
             : existing.include_weekend ?? 0,
+        target_value:
+          payload.target_value !== undefined
+            ? parseOptNum(payload.target_value)
+            : existing.target_value ?? null,
+        progress_value:
+          payload.progress_value !== undefined
+            ? parseOptNum(payload.progress_value)
+            : existing.progress_value ?? null,
         updated_at: new Date().toISOString(),
       })
       .eq('id', id)

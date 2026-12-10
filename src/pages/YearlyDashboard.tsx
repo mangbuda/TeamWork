@@ -11,6 +11,7 @@ import {
 import { api } from '../api';
 import type { Client, YearlyDashboardData } from '../types';
 import { MONTHS_SHORT_ID, MONTHS_ID, formatReadableDate } from '../utils/date';
+import { formatNum, getTaskProgress } from '../utils/progress';
 import { Avatar } from '../components/Avatar';
 import { StatusIcon, statusBadgeClass } from '../components/TaskModal';
 
@@ -322,6 +323,7 @@ export const YearlyDashboard: React.FC<YearlyDashboardProps> = ({ clients }) => 
                   <th className="py-3 px-4">Member</th>
                   <th className="py-3 px-4">Client</th>
                   <th className="py-3 px-4">Pekerjaan</th>
+                  <th className="py-3 px-4">Target / Progress</th>
                   <th className="py-3 px-4">Status</th>
                 </tr>
               </thead>
@@ -356,6 +358,36 @@ export const YearlyDashboard: React.FC<YearlyDashboardProps> = ({ clients }) => 
                       {t.description && (
                         <div className="text-xs text-slate-500 line-clamp-1">{t.description}</div>
                       )}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      {(() => {
+                        const prog = getTaskProgress(t);
+                        if (!prog) return <span className="text-xs text-slate-400">—</span>;
+                        return (
+                          <div className="w-28">
+                            <div className="flex items-center justify-between text-[11px] font-semibold mb-0.5">
+                              <span className="text-slate-600">
+                                {formatNum(prog.progress)}/{formatNum(prog.target)}
+                              </span>
+                              <span
+                                className={
+                                  prog.percent >= 100 ? 'text-emerald-600' : 'text-blue-600'
+                                }
+                              >
+                                {prog.percent}%
+                              </span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${
+                                  prog.percent >= 100 ? 'bg-emerald-500' : 'bg-blue-600'
+                                }`}
+                                style={{ width: `${prog.barPercent}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <span
