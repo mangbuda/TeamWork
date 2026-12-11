@@ -3,6 +3,7 @@ import { Lock, Eye, EyeOff, Layers, ShieldCheck, AlertCircle } from 'lucide-reac
 import type { SessionRole } from '../types';
 
 const SESSION_KEY = 'twt_pin_session_v2';
+const LEGACY_SESSION_KEY = 'twt_pin_session_v1';
 const MEMBER_PIN = (import.meta.env.VITE_APP_PIN || '').trim();
 const ADMIN_PIN = (import.meta.env.VITE_ADMIN_PIN || '').trim();
 
@@ -36,6 +37,7 @@ export function getSessionRole(): SessionRole | null {
 export function lockSession(): void {
   try {
     sessionStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem(LEGACY_SESSION_KEY);
   } catch {
     // ignore storage errors
   }
@@ -64,6 +66,8 @@ export const PinGate: React.FC<PinGateProps> = ({ onUnlocked }) => {
     if (matchedRole) {
       try {
         const expectedPin = matchedRole === 'admin' ? ADMIN_PIN : MEMBER_PIN;
+        sessionStorage.removeItem(LEGACY_SESSION_KEY);
+        sessionStorage.removeItem(SESSION_KEY);
         sessionStorage.setItem(SESSION_KEY, makeSessionToken(matchedRole, expectedPin));
       } catch {
         // ignore
@@ -89,7 +93,7 @@ export const PinGate: React.FC<PinGateProps> = ({ onUnlocked }) => {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="px-6 pb-7 space-y-4">
+        <form onSubmit={handleSubmit} autoComplete="off" className="px-6 pb-7 space-y-4">
           {error && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -103,6 +107,9 @@ export const PinGate: React.FC<PinGateProps> = ({ onUnlocked }) => {
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type={showPin ? 'text' : 'password'}
+                name="twt_access_pin"
+                autoComplete="one-time-code"
+                spellCheck={false}
                 inputMode="numeric"
                 autoFocus
                 value={pin}
