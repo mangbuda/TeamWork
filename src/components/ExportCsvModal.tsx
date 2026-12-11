@@ -10,6 +10,7 @@ interface ExportCsvModalProps {
   open: boolean;
   members: Member[];
   clients: Client[];
+  isAdmin: boolean;
   onClose: () => void;
 }
 
@@ -34,9 +35,17 @@ export const ExportCsvModal: React.FC<ExportCsvModalProps> = ({
   open,
   members,
   clients,
+  isAdmin,
   onClose,
 }) => {
-  const activeMembers = useMemo(() => members.filter((m) => m.is_active === 1), [members]);
+  const visibleMembers = useMemo(
+    () => members.filter((m) => isAdmin || Number(m.is_admin ?? 0) !== 1),
+    [members, isAdmin]
+  );
+  const activeMembers = useMemo(
+    () => visibleMembers.filter((m) => m.is_active === 1),
+    [visibleMembers]
+  );
 
   const getMonthBounds = () => {
     const now = new Date();
@@ -87,6 +96,7 @@ export const ExportCsvModal: React.FC<ExportCsvModalProps> = ({
         memberId: selectedMemberId !== 'all' ? Number(selectedMemberId) : undefined,
         clientId: selectedClientId ? Number(selectedClientId) : undefined,
         activeMembersOnly: selectedMemberId === 'all',
+        excludeAdmin: !isAdmin,
       });
       // Sort by member name, then start_date ascending
       res.sort((a, b) => {
@@ -101,7 +111,7 @@ export const ExportCsvModal: React.FC<ExportCsvModalProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [open, startDate, endDate, selectedMemberId, selectedClientId]);
+  }, [open, startDate, endDate, selectedMemberId, selectedClientId, isAdmin]);
 
   useEffect(() => {
     fetchPreview();
@@ -268,7 +278,7 @@ export const ExportCsvModal: React.FC<ExportCsvModalProps> = ({
                   className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 >
                   <option value="all">Semua Team Member Aktif ({activeMembers.length})</option>
-                  {members.map((m) => (
+                  {visibleMembers.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.name} {m.is_active === 0 ? '(Nonaktif)' : ''}
                     </option>

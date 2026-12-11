@@ -27,6 +27,7 @@ import { getTaskProgress } from '../utils/progress';
 
 interface CalendarPageProps {
   clients: Client[];
+  isAdmin: boolean;
   onOpenUpload?: () => void;
   onOpenExport?: () => void;
 }
@@ -37,6 +38,7 @@ const CELL_WIDTHS = [36, 52, 72, 96, 128];
 
 export const CalendarPage: React.FC<CalendarPageProps> = ({
   clients,
+  isAdmin,
   onOpenUpload,
   onOpenExport,
 }) => {
@@ -103,15 +105,20 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
     setLoading(true);
     try {
       const [activeMembers, rangeTasks] = await Promise.all([
-        api.getMembers(true),
-        api.getTasks({ start: startDate, end: endDate, activeMembersOnly: true }),
+        api.getMembers(true, !isAdmin),
+        api.getTasks({
+          start: startDate,
+          end: endDate,
+          activeMembersOnly: true,
+          excludeAdmin: !isAdmin,
+        }),
       ]);
       setMembers(activeMembers);
       setTasks(rangeTasks);
     } finally {
       setLoading(false);
     }
-  }, [startDate, endDate]);
+  }, [startDate, endDate, isAdmin]);
 
   useEffect(() => {
     loadCalendarData();
@@ -396,8 +403,13 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                           size="lg"
                         />
                         <div className="min-w-0">
-                          <div className="text-sm font-bold text-slate-900 truncate max-w-[140px]">
-                            {member.name}
+                          <div className="text-sm font-bold text-slate-900 truncate max-w-[140px] flex items-center gap-1.5">
+                            <span className="truncate">{member.name}</span>
+                            {Number(member.is_admin ?? 0) === 1 && (
+                              <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 text-[9px] font-bold uppercase shrink-0">
+                                Admin
+                              </span>
+                            )}
                           </div>
                           <div className="text-[11px] text-slate-500 truncate max-w-[140px]">
                             {member.role || 'Team Member'}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Pencil, Trash2, UserCheck, UserX, Info } from 'lucide-react';
+import { Plus, Pencil, Trash2, UserCheck, UserX, Info, ShieldCheck, Lock } from 'lucide-react';
 import { api } from '../api';
 import type { Member } from '../types';
 import { Avatar } from '../components/Avatar';
@@ -8,10 +8,11 @@ import { ConfirmDialog, type ConfirmVariant } from '../components/ConfirmDialog'
 
 interface TeamPageProps {
   members: Member[];
+  isAdmin: boolean;
   onRefresh: () => Promise<void>;
 }
 
-export const TeamPage: React.FC<TeamPageProps> = ({ members, onRefresh }) => {
+export const TeamPage: React.FC<TeamPageProps> = ({ members, isAdmin, onRefresh }) => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Member | null>(null);
   const [confirmState, setConfirmState] = useState<{
@@ -109,6 +110,8 @@ export const TeamPage: React.FC<TeamPageProps> = ({ members, onRefresh }) => {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {members.map((m) => {
           const active = m.is_active === 1;
+          const memberIsAdmin = Number(m.is_admin ?? 0) === 1;
+          const lockedForCurrentUser = memberIsAdmin && !isAdmin;
           return (
             <div
               key={m.id}
@@ -122,54 +125,71 @@ export const TeamPage: React.FC<TeamPageProps> = ({ members, onRefresh }) => {
                   <div className="min-w-0">
                     <h3 className="text-base font-bold text-slate-900 truncate">{m.name}</h3>
                     <p className="text-xs text-slate-500 truncate">{m.role || 'Team Member'}</p>
-                    <span
-                      className={`inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                        active
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : 'bg-slate-200 text-slate-600'
-                      }`}
-                    >
-                      {active ? <UserCheck className="w-3 h-3" /> : <UserX className="w-3 h-3" />}
-                      {active ? 'Aktif' : 'Nonaktif'}
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                          active
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {active ? <UserCheck className="w-3 h-3" /> : <UserX className="w-3 h-3" />}
+                        {active ? 'Aktif' : 'Nonaktif'}
+                      </span>
+                      {memberIsAdmin && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                          <ShieldCheck className="w-3 h-3" />
+                          Admin
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
 
               <div className="flex items-center justify-between pt-4 mt-4 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => handleToggleActive(m)}
-                  className={`text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors ${
-                    active
-                      ? 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'
-                      : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                  }`}
-                >
-                  {active ? 'Nonaktifkan' : 'Aktifkan'}
-                </button>
+                {lockedForCurrentUser ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs text-slate-400 italic">
+                    <Lock className="w-3.5 h-3.5" />
+                    Dikelola oleh Admin
+                  </span>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleActive(m)}
+                      className={`text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors ${
+                        active
+                          ? 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'
+                          : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      }`}
+                    >
+                      {active ? 'Nonaktifkan' : 'Aktifkan'}
+                    </button>
 
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditing(m);
-                      setModalOpen(true);
-                    }}
-                    className="p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50"
-                    title="Edit member"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(m)}
-                    className="p-2 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50"
-                    title="Hapus member"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditing(m);
+                          setModalOpen(true);
+                        }}
+                        className="p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50"
+                        title="Edit member"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(m)}
+                        className="p-2 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50"
+                        title="Hapus member"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           );

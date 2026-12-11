@@ -9,9 +9,10 @@ import {
   Upload,
   Download,
   Lock,
+  ShieldCheck,
 } from 'lucide-react';
 import { api } from './api';
-import type { Client, Member } from './types';
+import type { Client, Member, SessionRole } from './types';
 import { MonthlyDashboard } from './pages/MonthlyDashboard';
 import { YearlyDashboard } from './pages/YearlyDashboard';
 import { CalendarPage } from './pages/CalendarPage';
@@ -19,7 +20,7 @@ import { TeamPage } from './pages/TeamPage';
 import { ClientsPage } from './pages/ClientsPage';
 import { UploadCsvModal } from './components/UploadCsvModal';
 import { ExportCsvModal } from './components/ExportCsvModal';
-import { PinGate, isPinEnabled, isSessionUnlocked, lockSession } from './components/PinGate';
+import { PinGate, isPinEnabled, getSessionRole, lockSession } from './components/PinGate';
 
 type Tab = 'monthly' | 'calendar' | 'yearly' | 'team' | 'clients';
 
@@ -32,7 +33,7 @@ const NAV_ITEMS: Array<{ id: Tab; label: string; icon: React.FC<{ className?: st
 ];
 
 export function App() {
-  const [unlocked, setUnlocked] = useState<boolean>(() => isSessionUnlocked());
+  const [sessionRole, setSessionRole] = useState<SessionRole | null>(() => getSessionRole());
   const [activeTab, setActiveTab] = useState<Tab>('monthly');
   const [members, setMembers] = useState<Member[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -40,20 +41,22 @@ export function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
+  const isAdmin = sessionRole === 'admin';
+
   const refreshShared = useCallback(async () => {
-    const [m, c] = await Promise.all([api.getMembers(false), api.getClients()]);
+    const [m, c] = await Promise.all([api.getMembers(false, false), api.getClients()]);
     setMembers(m);
     setClients(c);
   }, []);
 
   useEffect(() => {
-    if (unlocked) {
+    if (sessionRole) {
       refreshShared();
     }
-  }, [unlocked, refreshShared]);
+  }, [sessionRole, refreshShared]);
 
-  if (!unlocked) {
-    return <PinGate onUnlocked={() => setUnlocked(true)} />;
+  if (!sessionRole) {
+    return <PinGate onUnlocked={(role) => setSessionRole(role)} />;
   }
 
   const handleUploaded = async () => {
@@ -99,6 +102,23 @@ export function App() {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            {isPinEnabled && (
+              <span
+                className={`hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                  isAdmin
+                    ? 'bg-purple-50 text-purple-700 border-purple-200'
+                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                }`}
+                title={
+                  isAdmin
+                    ? 'Login sebagai Admin (akses penuh termasuk task admin)'
+                    : 'Login sebagai Team Member (task admin disembunyikan)'
+                }
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                {isAdmin ? 'Admin' : 'Member'}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => setExportOpen(true)}
@@ -120,9 +140,9 @@ export function App() {
                 type="button"
                 onClick={() => {
                   lockSession();
-                  setUnlocked(false);
+                  setSessionRole(null);
                 }}
-                title="Kunci sesi (minta PIN lagi)"
+                title="Kunci sesi / Ganti PIN (Admin atau Member)"
                 className="p-2 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
               >
                 <Lock className="w-4 h-4" />
@@ -134,17 +154,24 @@ export function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-6">
-        {activeTab === 'monthly' && <MonthlyDashboard key={`m-${refreshKey}`} clients={clients} />}
+        {activeTab === 'monthly' && (
+          <MonthlyDashboard key={`m-${refreshKey}-${sessionRole}`} clients={clients} isAdmin={isAdmin} />
+        )}
         {activeTab === 'calendar' && (
           <CalendarPage
-            key={`c-${refreshKey}`}
+            key={`c-${refreshKey}-${sessionRole}`}
             clients={clients}
+            isAdmin={isAdmin}
             onOpenUpload={() => setUploadOpen(true)}
             onOpenExport={() => setExportOpen(true)}
           />
         )}
-        {activeTab === 'yearly' && <YearlyDashboard key={`y-${refreshKey}`} clients={clients} />}
-        {activeTab === 'team' && <TeamPage members={members} onRefresh={refreshShared} />}
+        {activeTab === 'yearly' && (
+          <YearlyDashboard key={`y-${refreshKey}-${sessionRole}`} clients={clients} isAdmin={isAdmin} />
+        )}
+        {activeTab === 'team' && (
+          <TeamPage members={members} isAdmin={isAdmin} onRefresh={refreshShared} />
+        )}
         {activeTab === 'clients' && <ClientsPage clients={clients} onRefresh={refreshShared} />}
       </main>
 
@@ -152,6 +179,7 @@ export function App() {
         open={uploadOpen}
         members={members}
         clients={clients}
+        isAdmin={isAdmin}
         onClose={() => setUploadOpen(false)}
         onUploaded={handleUploaded}
       />
@@ -160,6 +188,7 @@ export function App() {
         open={exportOpen}
         members={members}
         clients={clients}
+        isAdmin={isAdmin}
         onClose={() => setExportOpen(false)}
       />
     </div>

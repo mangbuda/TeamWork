@@ -53,8 +53,18 @@ function resolveDates(
     : { start_date: rawEnd, end_date: rawStart, has_target_range: 1 };
 }
 
-interface RawSupabaseTask extends Omit<Task, 'member_name' | 'member_avatar' | 'member_is_active' | 'client_name' | 'client_code' | 'client_color'> {
-  members?: { name: string; avatar_url: string; is_active: number } | null;
+interface RawSupabaseTask
+  extends Omit<
+    Task,
+    | 'member_name'
+    | 'member_avatar'
+    | 'member_is_active'
+    | 'member_is_admin'
+    | 'client_name'
+    | 'client_code'
+    | 'client_color'
+  > {
+  members?: { name: string; avatar_url: string; is_active: number; is_admin?: number } | null;
   clients?: { name: string; code: string; color: string } | null;
 }
 
@@ -65,6 +75,7 @@ function flattenTask(row: RawSupabaseTask): Task {
     member_name: members?.name,
     member_avatar: members?.avatar_url,
     member_is_active: members?.is_active,
+    member_is_admin: members?.is_admin ?? 0,
     client_name: clients?.name ?? null,
     client_code: clients?.code ?? null,
     client_color: clients?.color ?? null,
@@ -78,16 +89,20 @@ function parseOptNum(val: unknown): number | null {
 }
 
 const SB_TASK_SELECT =
-  '*, members:member_id(name, avatar_url, is_active), clients:client_id(name, code, color)';
+  '*, members:member_id(*), clients:client_id(name, code, color)';
 
 const supabaseApi = {
-  async getMembers(activeOnly = false): Promise<Member[]> {
+  async getMembers(activeOnly = false, excludeAdmin = false): Promise<Member[]> {
     let q = supabase!.from('members').select('*');
     if (activeOnly) q = q.eq('is_active', 1);
     q = q.order('is_active', { ascending: false }).order('name', { ascending: true });
     const { data, error } = await q;
     if (error) throw new Error(error.message);
-    return (data || []) as Member[];
+    let list = (data || []) as Member[];
+    if (excludeAdmin) {
+      list = list.filter((m) => Number(m.is_admin ?? 0) !== 1);
+    }
+    return list;
   },
 
   async createMember(payload: Partial<Member>): Promise<Member> {
@@ -232,6 +247,7 @@ const supabaseApi = {
     memberId?: number;
     clientId?: number;
     activeMembersOnly?: boolean;
+    excludeAdmin?: boolean;
   }): Promise<Task[]> {
     let q = supabase!.from('tasks').select(SB_TASK_SELECT);
     if (params?.start && params?.end) {
@@ -251,6 +267,9 @@ const supabaseApi = {
     let list = ((data || []) as unknown as RawSupabaseTask[]).map(flattenTask);
     if (params?.activeMembersOnly) {
       list = list.filter((t) => t.member_is_active === 1);
+    }
+    if (params?.excludeAdmin) {
+      list = list.filter((t) => Number(t.member_is_admin ?? 0) !== 1);
     }
     return list;
   },
@@ -429,7 +448,8 @@ const supabaseApi = {
   async getMonthlyDashboard(
     year: number,
     month: number,
-    today: string
+    today: string,
+    excludeAdmin = false
   ): Promise<MonthlyDashboardData> {
     const monthStr = String(month).padStart(2, '0');
     const monthStart = `${year}-${monthStr}-01`;
@@ -437,9 +457,19 @@ const supabaseApi = {
     const monthEnd = `${year}-${monthStr}-${String(lastDay).padStart(2, '0')}`;
 
     const [members, monthTasks, rawTodayTasks] = await Promise.all([
-      supabaseApi.getMembers(true),
-      supabaseApi.getTasks({ start: monthStart, end: monthEnd, activeMembersOnly: true }),
-      supabaseApi.getTasks({ start: today, end: today, activeMembersOnly: true }),
+      supabaseApi.getMembers(true, excludeAdmin),
+      supabaseApi.getTasks({
+        start: monthStart,
+        end: monthEnd,
+        activeMembersOnly: true,
+        excludeAdmin,
+      }),
+      supabaseApi.getTasks({
+        start: today,
+        end: today,
+        activeMembersOnly: true,
+        excludeAdmin,
+      }),
     ]);
 
     const todayWeekend = isWeekend(today);
@@ -450,13 +480,14 @@ const supabaseApi = {
     return { year, month, today, monthStart, monthEnd, members, todayTasks, monthTasks };
   },
 
-  async getYearlyDashboard(year: number): Promise<YearlyDashboardData> {
+  async getYearlyDashboard(year: number, excludeAdmin = false): Promise<YearlyDashboardData> {
     const [members, tasks] = await Promise.all([
-      supabaseApi.getMembers(true),
+      supabaseApi.getMembers(true, excludeAdmin),
       supabaseApi.getTasks({
         start: `${year}-01-01`,
         end: `${year}-12-31`,
         activeMembersOnly: true,
+        excludeAdmin,
       }),
     ]);
     tasks.sort((a, b) => b.start_date.localeCompare(a.start_date) || b.id - a.id);
@@ -465,8 +496,13 @@ const supabaseApi = {
 };
 
 const localApi = {
-  getMembers: (activeOnly = false) =>
-    request<Member[]>(`/api/members${activeOnly ? '?activeOnly=true' : ''}`),
+  getMembers: (activeOnly = false, excludeAdmin = false) => {
+    const q = new URLSearchParams();
+    if (activeOnly) q.set('activeOnly', 'true');
+    if (excludeAdmin) q.set('excludeAdmin', 'true');
+    const qs = q.toString();
+    return request<Member[]>(`/api/members${qs ? `?${qs}` : ''}`);
+  },
   createMember: (data: Partial<Member>) =>
     request<Member>('/api/members', { method: 'POST', body: JSON.stringify(data) }),
   updateMember: (id: number, data: Partial<Member>) =>
@@ -488,6 +524,7 @@ const localApi = {
     memberId?: number;
     clientId?: number;
     activeMembersOnly?: boolean;
+    excludeAdmin?: boolean;
   }) => {
     const q = new URLSearchParams();
     if (params?.start) q.set('start', params.start);
@@ -495,6 +532,7 @@ const localApi = {
     if (params?.memberId) q.set('memberId', String(params.memberId));
     if (params?.clientId) q.set('clientId', String(params.clientId));
     if (params?.activeMembersOnly) q.set('activeMembersOnly', 'true');
+    if (params?.excludeAdmin) q.set('excludeAdmin', 'true');
     const qs = q.toString();
     return request<Task[]>(`/api/tasks${qs ? `?${qs}` : ''}`);
   },
@@ -518,12 +556,16 @@ const localApi = {
   deleteTask: (id: number) =>
     request<{ deleted: boolean }>(`/api/tasks/${id}`, { method: 'DELETE' }),
 
-  getMonthlyDashboard: (year: number, month: number, today: string) =>
+  getMonthlyDashboard: (year: number, month: number, today: string, excludeAdmin = false) =>
     request<MonthlyDashboardData>(
-      `/api/dashboard/monthly?year=${year}&month=${month}&today=${encodeURIComponent(today)}`
+      `/api/dashboard/monthly?year=${year}&month=${month}&today=${encodeURIComponent(today)}${
+        excludeAdmin ? '&excludeAdmin=true' : ''
+      }`
     ),
-  getYearlyDashboard: (year: number) =>
-    request<YearlyDashboardData>(`/api/dashboard/yearly?year=${year}`),
+  getYearlyDashboard: (year: number, excludeAdmin = false) =>
+    request<YearlyDashboardData>(
+      `/api/dashboard/yearly?year=${year}${excludeAdmin ? '&excludeAdmin=true' : ''}`
+    ),
 };
 
 export const api = isSupabaseEnabled ? supabaseApi : localApi;

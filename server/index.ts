@@ -54,9 +54,12 @@ app.get('/api/health', (_req, res) => {
 // ================= MEMBERS =================
 app.get('/api/members', (req, res) => {
   const activeOnly = req.query.activeOnly === 'true';
-  const sql = activeOnly
-    ? 'SELECT * FROM members WHERE is_active = 1 ORDER BY name ASC'
-    : 'SELECT * FROM members ORDER BY is_active DESC, name ASC';
+  const excludeAdmin = req.query.excludeAdmin === 'true';
+  const conds: string[] = [];
+  if (activeOnly) conds.push('is_active = 1');
+  if (excludeAdmin) conds.push('is_admin = 0');
+  const where = conds.length > 0 ? `WHERE ${conds.join(' AND ')}` : '';
+  const sql = `SELECT * FROM members ${where} ORDER BY is_active DESC, name ASC`;
   const rows = db.prepare(sql).all();
   res.json(rows);
 });
@@ -201,6 +204,7 @@ const TASK_SELECT = `
     m.name as member_name,
     m.avatar_url as member_avatar,
     m.is_active as member_is_active,
+    m.is_admin as member_is_admin,
     c.name as client_name,
     c.code as client_code,
     c.color as client_color
@@ -242,7 +246,7 @@ function resolveDates(body: Record<string, unknown>, fallbackDate?: string) {
 }
 
 app.get('/api/tasks', (req, res) => {
-  const { start, end, memberId, clientId, activeMembersOnly } = req.query;
+  const { start, end, memberId, clientId, activeMembersOnly, excludeAdmin } = req.query;
   const conditions: string[] = [];
   const params: Array<string | number> = [];
 
@@ -267,6 +271,9 @@ app.get('/api/tasks', (req, res) => {
   }
   if (activeMembersOnly === 'true') {
     conditions.push('m.is_active = 1');
+  }
+  if (excludeAdmin === 'true') {
+    conditions.push('m.is_admin = 0');
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -472,17 +479,23 @@ app.get('/api/dashboard/monthly', (req, res) => {
   const year = Number(req.query.year) || now.getFullYear();
   const month = Number(req.query.month) || now.getMonth() + 1;
   const today = typeof req.query.today === 'string' && req.query.today ? req.query.today : todayStr();
+  const excludeAdmin = req.query.excludeAdmin === 'true';
 
   const monthStr = String(month).padStart(2, '0');
   const monthStart = `${year}-${monthStr}-01`;
   const lastDay = new Date(year, month, 0).getDate();
   const monthEnd = `${year}-${monthStr}-${String(lastDay).padStart(2, '0')}`;
 
-  const activeMembers = db.prepare('SELECT * FROM members WHERE is_active = 1 ORDER BY name ASC').all();
+  const adminMemberClause = excludeAdmin ? ' AND is_admin = 0' : '';
+  const adminTaskClause = excludeAdmin ? ' AND m.is_admin = 0' : '';
+
+  const activeMembers = db
+    .prepare(`SELECT * FROM members WHERE is_active = 1${adminMemberClause} ORDER BY name ASC`)
+    .all();
   const monthTasks = db
     .prepare(`
       ${TASK_SELECT}
-      WHERE m.is_active = 1 AND t.start_date <= ? AND t.end_date >= ?
+      WHERE m.is_active = 1${adminTaskClause} AND t.start_date <= ? AND t.end_date >= ?
       ORDER BY t.start_date ASC, t.id DESC
     `)
     .all(monthEnd, monthStart);
@@ -491,7 +504,7 @@ app.get('/api/dashboard/monthly', (req, res) => {
   const todayTasks = db
     .prepare(`
       ${TASK_SELECT}
-      WHERE m.is_active = 1 AND t.start_date <= ? AND t.end_date >= ?${todayWeekendClause}
+      WHERE m.is_active = 1${adminTaskClause} AND t.start_date <= ? AND t.end_date >= ?${todayWeekendClause}
       ORDER BY t.priority DESC, t.id DESC
     `)
     .all(today, today);
@@ -510,14 +523,20 @@ app.get('/api/dashboard/monthly', (req, res) => {
 
 app.get('/api/dashboard/yearly', (req, res) => {
   const year = Number(req.query.year) || new Date().getFullYear();
+  const excludeAdmin = req.query.excludeAdmin === 'true';
   const yearStart = `${year}-01-01`;
   const yearEnd = `${year}-12-31`;
 
-  const activeMembers = db.prepare('SELECT * FROM members WHERE is_active = 1 ORDER BY name ASC').all();
+  const adminMemberClause = excludeAdmin ? ' AND is_admin = 0' : '';
+  const adminTaskClause = excludeAdmin ? ' AND m.is_admin = 0' : '';
+
+  const activeMembers = db
+    .prepare(`SELECT * FROM members WHERE is_active = 1${adminMemberClause} ORDER BY name ASC`)
+    .all();
   const yearTasks = db
     .prepare(`
       ${TASK_SELECT}
-      WHERE m.is_active = 1 AND t.start_date <= ? AND t.end_date >= ?
+      WHERE m.is_active = 1${adminTaskClause} AND t.start_date <= ? AND t.end_date >= ?
       ORDER BY t.start_date DESC, t.id DESC
     `)
     .all(yearEnd, yearStart);

@@ -1,25 +1,35 @@
 import React, { useState } from 'react';
 import { Lock, Eye, EyeOff, Layers, ShieldCheck, AlertCircle } from 'lucide-react';
+import type { SessionRole } from '../types';
 
-const SESSION_KEY = 'twt_pin_session_v1';
-const CONFIGURED_PIN = (import.meta.env.VITE_APP_PIN || '').trim();
+const SESSION_KEY = 'twt_pin_session_v2';
+const MEMBER_PIN = (import.meta.env.VITE_APP_PIN || '').trim();
+const ADMIN_PIN = (import.meta.env.VITE_ADMIN_PIN || '').trim();
 
-export const isPinEnabled = CONFIGURED_PIN.length > 0;
+export const isPinEnabled = MEMBER_PIN.length > 0 || ADMIN_PIN.length > 0;
 
-function makeSessionToken(pin: string): string {
+function makeSessionToken(role: SessionRole, pin: string): string {
   try {
-    return btoa(`twt-ok:${pin}`);
+    return btoa(`twt-v2:${role}:${pin}`);
   } catch {
-    return `twt-ok:${pin.length}`;
+    return `twt-v2:${role}:${pin.length}`;
   }
 }
 
-export function isSessionUnlocked(): boolean {
-  if (!isPinEnabled) return true;
+export function getSessionRole(): SessionRole | null {
+  if (!isPinEnabled) return 'admin';
   try {
-    return sessionStorage.getItem(SESSION_KEY) === makeSessionToken(CONFIGURED_PIN);
+    const stored = sessionStorage.getItem(SESSION_KEY);
+    if (!stored) return null;
+    if (ADMIN_PIN && stored === makeSessionToken('admin', ADMIN_PIN)) {
+      return 'admin';
+    }
+    if (MEMBER_PIN && stored === makeSessionToken('member', MEMBER_PIN)) {
+      return 'member';
+    }
+    return null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -32,7 +42,7 @@ export function lockSession(): void {
 }
 
 interface PinGateProps {
-  onUnlocked: () => void;
+  onUnlocked: (role: SessionRole) => void;
 }
 
 export const PinGate: React.FC<PinGateProps> = ({ onUnlocked }) => {
@@ -42,16 +52,26 @@ export const PinGate: React.FC<PinGateProps> = ({ onUnlocked }) => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (pin.trim() === CONFIGURED_PIN) {
+    const entered = pin.trim();
+
+    let matchedRole: SessionRole | null = null;
+    if (ADMIN_PIN && entered === ADMIN_PIN) {
+      matchedRole = 'admin';
+    } else if (MEMBER_PIN && entered === MEMBER_PIN) {
+      matchedRole = 'member';
+    }
+
+    if (matchedRole) {
       try {
-        sessionStorage.setItem(SESSION_KEY, makeSessionToken(CONFIGURED_PIN));
+        const expectedPin = matchedRole === 'admin' ? ADMIN_PIN : MEMBER_PIN;
+        sessionStorage.setItem(SESSION_KEY, makeSessionToken(matchedRole, expectedPin));
       } catch {
         // ignore
       }
       setError('');
-      onUnlocked();
+      onUnlocked(matchedRole);
     } else {
-      setError('PIN salah. Silakan coba lagi.');
+      setError('PIN salah. Silakan masukkan PIN Team Member atau PIN Admin yang valid.');
       setPin('');
     }
   };
@@ -65,7 +85,7 @@ export const PinGate: React.FC<PinGateProps> = ({ onUnlocked }) => {
           </div>
           <h1 className="text-xl font-bold text-slate-900">TeamWork Tracker</h1>
           <p className="text-xs text-slate-500 mt-1">
-            Masukkan PIN akses internal tim untuk melanjutkan
+            Masukkan <strong>PIN Team Member</strong> atau <strong>PIN Admin</strong> untuk masuk
           </p>
         </div>
 
@@ -78,7 +98,7 @@ export const PinGate: React.FC<PinGateProps> = ({ onUnlocked }) => {
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">PIN Tim</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">PIN Akses</label>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input

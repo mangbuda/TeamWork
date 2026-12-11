@@ -43,6 +43,7 @@ async function main() {
   avatar_url TEXT NOT NULL DEFAULT '',
   color TEXT NOT NULL DEFAULT '#3B82F6',
   is_active INTEGER NOT NULL DEFAULT 1,
+  is_admin INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (NOW()::TEXT)
 );
 
@@ -93,7 +94,7 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
   lines.push('-- 1. Insert Members');
   for (const m of members) {
     lines.push(
-      `INSERT INTO public.members (id, name, role, avatar_url, color, is_active, created_at) VALUES (${sqlNum(m.id)}, ${sqlStr(m.name)}, ${sqlStr(m.role || '')}, ${sqlStr(m.avatar_url || '')}, ${sqlStr(m.color || '#3B82F6')}, ${sqlNum(m.is_active, 1)}, ${sqlStr(m.created_at || new Date().toISOString())});`
+      `INSERT INTO public.members (id, name, role, avatar_url, color, is_active, is_admin, created_at) VALUES (${sqlNum(m.id)}, ${sqlStr(m.name)}, ${sqlStr(m.role || '')}, ${sqlStr(m.avatar_url || '')}, ${sqlStr(m.color || '#3B82F6')}, ${sqlNum(m.is_active, 1)}, ${sqlNum(m.is_admin, 0)}, ${sqlStr(m.created_at || new Date().toISOString())});`
     );
   }
   lines.push('');

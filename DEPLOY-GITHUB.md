@@ -23,10 +23,11 @@ Aplikasi **TeamWork Tracker** sudah siap di-host gratis di **GitHub Pages** deng
 
 ## Langkah 2 — Buat Repository GitHub & Masukkan Secrets
 1. Buka **https://github.com/new** dan buat repository baru (misal: `teamwork-tracker`).
-2. Di halaman repository GitHub, buka **Settings → Secrets and variables → Actions → New repository secret**, lalu tambahkan **3 secret**:
+2. Di halaman repository GitHub, buka **Settings → Secrets and variables → Actions → New repository secret**, lalu tambahkan **4 secret**:
    - `VITE_SUPABASE_URL` → isi dengan **Project URL** Supabase.
    - `VITE_SUPABASE_ANON_KEY` → isi dengan **anon / publishable key** Supabase.
-   - `VITE_APP_PIN` → isi dengan **PIN akses tim** yang Anda inginkan (misal: `202609` atau bebas sesuai tim).
+   - `VITE_APP_PIN` → isi dengan **PIN Team Member (Non-Admin)**.
+   - `VITE_ADMIN_PIN` → isi dengan **PIN Admin** (bisa lihat, tambah, edit, hapus semua termasuk task admin).
 3. Aktifkan GitHub Pages:
    - Buka **Settings → Pages**.
    - Pada bagian **Build and deployment → Source**, pilih **GitHub Actions**.

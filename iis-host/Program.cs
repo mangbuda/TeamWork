@@ -35,6 +35,7 @@ void InitDb()
             avatar_url TEXT NOT NULL DEFAULT '',
             color TEXT NOT NULL DEFAULT '#3B82F6',
             is_active INTEGER NOT NULL DEFAULT 1,
+            is_admin INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS clients (
@@ -70,6 +71,22 @@ void InitDb()
     cmd.ExecuteNonQuery();
 
     // Auto-migration for existing databases
+    using (var memPragma = conn.CreateCommand())
+    {
+        memPragma.CommandText = "PRAGMA table_info(members);";
+        var memCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var rdr = memPragma.ExecuteReader())
+        {
+            while (rdr.Read()) memCols.Add(rdr.GetString(1));
+        }
+        if (!memCols.Contains("is_admin"))
+        {
+            using var alterMem = conn.CreateCommand();
+            alterMem.CommandText = "ALTER TABLE members ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0;";
+            alterMem.ExecuteNonQuery();
+        }
+    }
+
     using var pragmaCmd = conn.CreateCommand();
     pragmaCmd.CommandText = "PRAGMA table_info(tasks);";
     var cols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -203,6 +220,7 @@ const string TASK_SELECT = @"
         m.name as member_name,
         m.avatar_url as member_avatar,
         m.is_active as member_is_active,
+        m.is_admin as member_is_admin,
         c.name as client_name,
         c.code as client_code,
         c.color as client_color
@@ -218,11 +236,14 @@ app.MapGet("/api/health", () => Results.Json(new { ok = true }));
 app.MapGet("/api/members", (HttpRequest req) =>
 {
     var activeOnly = req.Query["activeOnly"] == "true";
+    var excludeAdmin = req.Query["excludeAdmin"] == "true";
+    var conds = new List<string>();
+    if (activeOnly) conds.Add("is_active = 1");
+    if (excludeAdmin) conds.Add("is_admin = 0");
+    var where = conds.Count > 0 ? $"WHERE {string.Join(" AND ", conds)}" : "";
     using var conn = OpenDb();
     using var cmd = conn.CreateCommand();
-    cmd.CommandText = activeOnly
-        ? "SELECT * FROM members WHERE is_active = 1 ORDER BY name ASC"
-        : "SELECT * FROM members ORDER BY is_active DESC, name ASC";
+    cmd.CommandText = $"SELECT * FROM members {where} ORDER BY is_active DESC, name ASC";
     return Results.Json(ReadAll(cmd));
 });
 
@@ -415,6 +436,7 @@ app.MapGet("/api/tasks", (HttpRequest req) =>
     var memberId = req.Query["memberId"].ToString();
     var clientId = req.Query["clientId"].ToString();
     var activeOnly = req.Query["activeMembersOnly"] == "true";
+    var excludeAdmin = req.Query["excludeAdmin"] == "true";
 
     var conditions = new List<string>();
     using var conn = OpenDb();
@@ -450,6 +472,10 @@ app.MapGet("/api/tasks", (HttpRequest req) =>
     if (activeOnly)
     {
         conditions.Add("m.is_active = 1");
+    }
+    if (excludeAdmin)
+    {
+        conditions.Add("m.is_admin = 0");
     }
 
     var where = conditions.Count > 0 ? $"WHERE {string.Join(" AND ", conditions)}" : "";
@@ -702,26 +728,30 @@ app.MapGet("/api/dashboard/monthly", (HttpRequest req) =>
     int year = int.TryParse(req.Query["year"], out var y) && y > 0 ? y : now.Year;
     int month = int.TryParse(req.Query["month"], out var m) && m >= 1 && m <= 12 ? m : now.Month;
     var today = !string.IsNullOrWhiteSpace(req.Query["today"]) ? req.Query["today"].ToString() : TodayStr();
+    var excludeAdmin = req.Query["excludeAdmin"] == "true";
 
     var monthStart = $"{year:D4}-{month:D2}-01";
     var lastDay = DateTime.DaysInMonth(year, month);
     var monthEnd = $"{year:D4}-{month:D2}-{lastDay:D2}";
 
+    var adminMemberClause = excludeAdmin ? " AND is_admin = 0" : "";
+    var adminTaskClause = excludeAdmin ? " AND m.is_admin = 0" : "";
+
     using var conn = OpenDb();
 
     using var memCmd = conn.CreateCommand();
-    memCmd.CommandText = "SELECT * FROM members WHERE is_active = 1 ORDER BY name ASC";
+    memCmd.CommandText = $"SELECT * FROM members WHERE is_active = 1{adminMemberClause} ORDER BY name ASC";
     var members = ReadAll(memCmd);
 
     using var monthCmd = conn.CreateCommand();
-    monthCmd.CommandText = $"{TASK_SELECT} WHERE m.is_active = 1 AND t.start_date <= $me AND t.end_date >= $ms ORDER BY t.start_date ASC, t.id DESC";
+    monthCmd.CommandText = $"{TASK_SELECT} WHERE m.is_active = 1{adminTaskClause} AND t.start_date <= $me AND t.end_date >= $ms ORDER BY t.start_date ASC, t.id DESC";
     monthCmd.Parameters.AddWithValue("$me", monthEnd);
     monthCmd.Parameters.AddWithValue("$ms", monthStart);
     var monthTasks = ReadAll(monthCmd);
 
     var todayWeekendClause = IsWeekendStr(today) ? " AND t.include_weekend = 1" : "";
     using var todayCmd = conn.CreateCommand();
-    todayCmd.CommandText = $"{TASK_SELECT} WHERE m.is_active = 1 AND t.start_date <= $td AND t.end_date >= $td{todayWeekendClause} ORDER BY t.priority DESC, t.id DESC";
+    todayCmd.CommandText = $"{TASK_SELECT} WHERE m.is_active = 1{adminTaskClause} AND t.start_date <= $td AND t.end_date >= $td{todayWeekendClause} ORDER BY t.priority DESC, t.id DESC";
     todayCmd.Parameters.AddWithValue("$td", today);
     var todayTasks = ReadAll(todayCmd);
 
@@ -741,17 +771,21 @@ app.MapGet("/api/dashboard/monthly", (HttpRequest req) =>
 app.MapGet("/api/dashboard/yearly", (HttpRequest req) =>
 {
     int year = int.TryParse(req.Query["year"], out var y) && y > 0 ? y : DateTime.Now.Year;
+    var excludeAdmin = req.Query["excludeAdmin"] == "true";
     var yearStart = $"{year:D4}-01-01";
     var yearEnd = $"{year:D4}-12-31";
+
+    var adminMemberClause = excludeAdmin ? " AND is_admin = 0" : "";
+    var adminTaskClause = excludeAdmin ? " AND m.is_admin = 0" : "";
 
     using var conn = OpenDb();
 
     using var memCmd = conn.CreateCommand();
-    memCmd.CommandText = "SELECT * FROM members WHERE is_active = 1 ORDER BY name ASC";
+    memCmd.CommandText = $"SELECT * FROM members WHERE is_active = 1{adminMemberClause} ORDER BY name ASC";
     var members = ReadAll(memCmd);
 
     using var taskCmd = conn.CreateCommand();
-    taskCmd.CommandText = $"{TASK_SELECT} WHERE m.is_active = 1 AND t.start_date <= $ye AND t.end_date >= $ys ORDER BY t.start_date DESC, t.id DESC";
+    taskCmd.CommandText = $"{TASK_SELECT} WHERE m.is_active = 1{adminTaskClause} AND t.start_date <= $ye AND t.end_date >= $ys ORDER BY t.start_date DESC, t.id DESC";
     taskCmd.Parameters.AddWithValue("$ye", yearEnd);
     taskCmd.Parameters.AddWithValue("$ys", yearStart);
     var tasks = ReadAll(taskCmd);

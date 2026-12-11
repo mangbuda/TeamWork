@@ -20,6 +20,7 @@ interface UploadCsvModalProps {
   open: boolean;
   members: Member[];
   clients: Client[];
+  isAdmin: boolean;
   onClose: () => void;
   onUploaded: () => Promise<void> | void;
 }
@@ -114,10 +115,14 @@ export const UploadCsvModal: React.FC<UploadCsvModalProps> = ({
   open,
   members,
   clients,
+  isAdmin,
   onClose,
   onUploaded,
 }) => {
-  const activeMembers = useMemo(() => members.filter((m) => m.is_active === 1), [members]);
+  const activeMembers = useMemo(
+    () => members.filter((m) => m.is_active === 1 && (isAdmin || Number(m.is_admin ?? 0) !== 1)),
+    [members, isAdmin]
+  );
   const [selectedMemberId, setSelectedMemberId] = useState<string>('');
   const [fileName, setFileName] = useState('');
   const [rows, setRows] = useState<ParsedRow[]>([]);

@@ -1,3 +1,5 @@
+export type SessionRole = 'admin' | 'member';
+
 export interface Member {
   id: number;
   name: string;
@@ -5,6 +7,7 @@ export interface Member {
   avatar_url: string;
   color: string;
   is_active: number;
+  is_admin?: number;
   created_at: string;
 }
 
@@ -40,6 +43,7 @@ export interface Task {
   member_name?: string;
   member_avatar?: string;
   member_is_active?: number;
+  member_is_admin?: number;
   client_name?: string | null;
   client_code?: string | null;
   client_color?: string | null;

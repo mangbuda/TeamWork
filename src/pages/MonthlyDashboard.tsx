@@ -18,9 +18,10 @@ import { TaskModal, StatusIcon, statusBadgeClass } from '../components/TaskModal
 
 interface MonthlyDashboardProps {
   clients: Client[];
+  isAdmin: boolean;
 }
 
-export const MonthlyDashboard: React.FC<MonthlyDashboardProps> = ({ clients }) => {
+export const MonthlyDashboard: React.FC<MonthlyDashboardProps> = ({ clients, isAdmin }) => {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -40,12 +41,12 @@ export const MonthlyDashboard: React.FC<MonthlyDashboardProps> = ({ clients }) =
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.getMonthlyDashboard(year, month, today);
+      const res = await api.getMonthlyDashboard(year, month, today, !isAdmin);
       setData(res);
     } finally {
       setLoading(false);
     }
-  }, [year, month, today]);
+  }, [year, month, today, isAdmin]);
 
   useEffect(() => {
     loadData();
@@ -489,6 +490,7 @@ export const MonthlyDashboard: React.FC<MonthlyDashboardProps> = ({ clients }) =
               start: modalState.date,
               end: modalState.date,
               memberId: modalState.member.id,
+              excludeAdmin: !isAdmin,
             });
             const weekend = isWeekend(modalState.date);
             setModalState((s) => ({

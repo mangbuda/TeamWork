@@ -17,9 +17,10 @@ import { StatusIcon, statusBadgeClass } from '../components/TaskModal';
 
 interface YearlyDashboardProps {
   clients: Client[];
+  isAdmin: boolean;
 }
 
-export const YearlyDashboard: React.FC<YearlyDashboardProps> = ({ clients }) => {
+export const YearlyDashboard: React.FC<YearlyDashboardProps> = ({ clients, isAdmin }) => {
   const [year, setYear] = useState(new Date().getFullYear());
   const [data, setData] = useState<YearlyDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -30,12 +31,12 @@ export const YearlyDashboard: React.FC<YearlyDashboardProps> = ({ clients }) => 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.getYearlyDashboard(year);
+      const res = await api.getYearlyDashboard(year, !isAdmin);
       setData(res);
     } finally {
       setLoading(false);
     }
-  }, [year]);
+  }, [year, isAdmin]);
 
   useEffect(() => {
     loadData();

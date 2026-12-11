@@ -23,6 +23,7 @@ db.exec(`
     avatar_url TEXT NOT NULL DEFAULT '',
     color TEXT NOT NULL DEFAULT '#3B82F6',
     is_active INTEGER NOT NULL DEFAULT 1,
+    is_admin INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
   );
 
@@ -60,6 +61,11 @@ db.exec(`
 `);
 
 // Auto-migration for existing databases
+const memberCols = db.prepare('PRAGMA table_info(members)').all() as Array<{ name: string }>;
+if (!memberCols.some((c) => c.name === 'is_admin')) {
+  db.exec('ALTER TABLE members ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0;');
+}
+
 const taskCols = db.prepare('PRAGMA table_info(tasks)').all() as Array<{ name: string }>;
 const colNames = new Set(taskCols.map((c) => c.name));
 if (!colNames.has('include_weekend')) {
