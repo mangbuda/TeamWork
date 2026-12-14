@@ -22,6 +22,57 @@ const PRESET_COLORS = [
   '#4F46E5',
 ];
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function compressAvatarImage(file: File, maxSize = 256, quality = 0.8): Promise<{ dataUrl: string; approxBytes: number }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('File bukan gambar yang valid'));
+      img.onload = () => {
+        // Center-crop square lalu resize ke maxSize x maxSize
+        const side = Math.min(img.width, img.height);
+        const sx = Math.floor((img.width - side) / 2);
+        const sy = Math.floor((img.height - side) / 2);
+        const targetSize = Math.min(maxSize, side);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = targetSize;
+        canvas.height = targetSize;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas tidak didukung browser'));
+          return;
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, targetSize, targetSize);
+
+        // Gunakan WebP jika didukung browser, fallback ke JPEG
+        let dataUrl = canvas.toDataURL('image/webp', quality);
+        if (!dataUrl.startsWith('data:image/webp')) {
+          dataUrl = canvas.toDataURL('image/jpeg', quality);
+        }
+        const base64Part = dataUrl.split(',')[1] || '';
+        const approxBytes = Math.round((base64Part.length * 3) / 4);
+        resolve({ dataUrl, approxBytes });
+      };
+      if (typeof reader.result === 'string') {
+        img.src = reader.result;
+      } else {
+        reject(new Error('Gagal memuat preview gambar'));
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export const MemberModal: React.FC<MemberModalProps> = ({ open, member, onClose, onSave }) => {
   const [name, setName] = useState('');
   const [role, setRole] = useState('');
@@ -30,6 +81,7 @@ export const MemberModal: React.FC<MemberModalProps> = ({ open, member, onClose,
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [compressInfo, setCompressInfo] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -46,25 +98,29 @@ export const MemberModal: React.FC<MemberModalProps> = ({ open, member, onClose,
       setColor('#2563EB');
       setIsActive(true);
     }
+    setCompressInfo('');
     setError('');
   }, [member, open]);
 
   if (!open) return null;
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      setError('Ukuran gambar maksimal 2 MB');
+    if (file.size > 10 * 1024 * 1024) {
+      setError('Ukuran file gambar maksimal 10 MB');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setAvatarUrl(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    setError('');
+    setCompressInfo('Mengompres foto...');
+    try {
+      const { dataUrl, approxBytes } = await compressAvatarImage(file, 256, 0.8);
+      setAvatarUrl(dataUrl);
+      setCompressInfo(`Otomatis dikompres: ${formatBytes(file.size)} → ${formatBytes(approxBytes)}`);
+    } catch (err: unknown) {
+      setCompressInfo('');
+      setError(err instanceof Error ? err.message : 'Gagal mengompres gambar');
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -137,15 +193,22 @@ export const MemberModal: React.FC<MemberModalProps> = ({ open, member, onClose,
               {avatarUrl && (
                 <button
                   type="button"
-                  onClick={() => setAvatarUrl('')}
+                  onClick={() => {
+                    setAvatarUrl('');
+                    setCompressInfo('');
+                  }}
                   className="ml-2 text-xs text-slate-500 hover:text-red-600"
                 >
                   Reset
                 </button>
               )}
-              <p className="text-[11px] text-slate-400">
-                Atau tempel URL gambar di bawah (opsional, otomatis pakai inisial jika kosong)
-              </p>
+              {compressInfo ? (
+                <p className="text-[11px] font-medium text-emerald-600">{compressInfo}</p>
+              ) : (
+                <p className="text-[11px] text-slate-400">
+                  Foto otomatis di-resize (256×256) &amp; dikompres ringan saat upload
+                </p>
+              )}
             </div>
           </div>
 
