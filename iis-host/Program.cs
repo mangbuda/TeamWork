@@ -218,7 +218,6 @@ const string TASK_SELECT = @"
     SELECT
         t.*,
         m.name as member_name,
-        m.avatar_url as member_avatar,
         m.is_active as member_is_active,
         m.is_admin as member_is_admin,
         c.name as client_name,

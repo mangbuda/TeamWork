@@ -89,7 +89,7 @@ function parseOptNum(val: unknown): number | null {
 }
 
 const SB_TASK_SELECT =
-  '*, members:member_id(*), clients:client_id(name, code, color)';
+  '*, members:member_id(name, is_active, is_admin), clients:client_id(name, code, color)';
 
 const supabaseApi = {
   async getMembers(activeOnly = false, excludeAdmin = false): Promise<Member[]> {
@@ -456,7 +456,8 @@ const supabaseApi = {
     const lastDay = new Date(year, month, 0).getDate();
     const monthEnd = `${year}-${monthStr}-${String(lastDay).padStart(2, '0')}`;
 
-    const [members, monthTasks, rawTodayTasks] = await Promise.all([
+    const todayInMonth = today >= monthStart && today <= monthEnd;
+    const [members, monthTasks, separateTodayTasks] = await Promise.all([
       supabaseApi.getMembers(true, excludeAdmin),
       supabaseApi.getTasks({
         start: monthStart,
@@ -464,13 +465,19 @@ const supabaseApi = {
         activeMembersOnly: true,
         excludeAdmin,
       }),
-      supabaseApi.getTasks({
-        start: today,
-        end: today,
-        activeMembersOnly: true,
-        excludeAdmin,
-      }),
+      todayInMonth
+        ? Promise.resolve<Task[] | null>(null)
+        : supabaseApi.getTasks({
+            start: today,
+            end: today,
+            activeMembersOnly: true,
+            excludeAdmin,
+          }),
     ]);
+
+    const rawTodayTasks = todayInMonth
+      ? monthTasks.filter((t) => t.start_date <= today && t.end_date >= today)
+      : separateTodayTasks || [];
 
     const todayWeekend = isWeekend(today);
     const todayTasks = todayWeekend

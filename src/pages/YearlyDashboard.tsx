@@ -93,6 +93,14 @@ export const YearlyDashboard: React.FC<YearlyDashboardProps> = ({ clients, isAdm
     return Array.from(map.values()).sort((a, b) => b.count - a.count);
   }, [filteredTasks]);
 
+  const memberById = useMemo(() => {
+    const map = new Map<number, { avatar_url: string; color: string }>();
+    for (const m of data?.members || []) {
+      map.set(m.id, { avatar_url: m.avatar_url, color: m.color });
+    }
+    return map;
+  }, [data]);
+
   const doneTotal = filteredTasks.filter((t) => t.status === 'Done').length;
 
   return (
@@ -338,7 +346,12 @@ export const YearlyDashboard: React.FC<YearlyDashboardProps> = ({ clients, isAdm
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <div className="flex items-center gap-2">
-                        <Avatar src={t.member_avatar} name={t.member_name || 'TM'} size="sm" />
+                        <Avatar
+                          src={memberById.get(t.member_id)?.avatar_url || t.member_avatar}
+                          name={t.member_name || 'TM'}
+                          color={memberById.get(t.member_id)?.color}
+                          size="sm"
+                        />
                         <span className="text-xs font-medium text-slate-800">{t.member_name}</span>
                       </div>
                     </td>
