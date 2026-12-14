@@ -91,14 +91,51 @@ function parseOptNum(val: unknown): number | null {
 const SB_TASK_SELECT =
   '*, members:member_id(name, is_active, is_admin), clients:client_id(name, code, color)';
 
+const CACHE_TTL_MS = 2 * 60 * 1000; // 2 menit
+let membersCache: { data: Member[]; ts: number } | null = null;
+let membersInFlight: Promise<Member[]> | null = null;
+let clientsCache: { data: Client[]; ts: number } | null = null;
+let clientsInFlight: Promise<Client[]> | null = null;
+
+function invalidateMembersCache() {
+  membersCache = null;
+  membersInFlight = null;
+}
+
+function invalidateClientsCache() {
+  clientsCache = null;
+  clientsInFlight = null;
+}
+
+async function fetchAllMembersSupabase(): Promise<Member[]> {
+  if (membersCache && Date.now() - membersCache.ts < CACHE_TTL_MS) {
+    return membersCache.data;
+  }
+  if (membersInFlight) {
+    return membersInFlight;
+  }
+  membersInFlight = (async () => {
+    const { data, error } = await supabase!
+      .from('members')
+      .select('*')
+      .order('is_active', { ascending: false })
+      .order('name', { ascending: true });
+    if (error) throw new Error(error.message);
+    const list = (data || []) as Member[];
+    membersCache = { data: list, ts: Date.now() };
+    return list;
+  })().finally(() => {
+    membersInFlight = null;
+  });
+  return membersInFlight;
+}
+
 const supabaseApi = {
   async getMembers(activeOnly = false, excludeAdmin = false): Promise<Member[]> {
-    let q = supabase!.from('members').select('*');
-    if (activeOnly) q = q.eq('is_active', 1);
-    q = q.order('is_active', { ascending: false }).order('name', { ascending: true });
-    const { data, error } = await q;
-    if (error) throw new Error(error.message);
-    let list = (data || []) as Member[];
+    let list = await fetchAllMembersSupabase();
+    if (activeOnly) {
+      list = list.filter((m) => m.is_active === 1);
+    }
     if (excludeAdmin) {
       list = list.filter((m) => Number(m.is_admin ?? 0) !== 1);
     }
@@ -123,6 +160,7 @@ const supabaseApi = {
       .select('*')
       .single();
     if (error) throw new Error(error.message);
+    invalidateMembersCache();
     return data as Member;
   },
 
@@ -156,31 +194,46 @@ const supabaseApi = {
       .select('*')
       .single();
     if (error) throw new Error(error.message);
+    invalidateMembersCache();
     return data as Member;
   },
 
   async deleteMember(id: number): Promise<{ deleted: boolean }> {
     const { error } = await supabase!.from('members').delete().eq('id', id);
     if (error) throw new Error(error.message);
+    invalidateMembersCache();
     return { deleted: true };
   },
 
   async getClients(): Promise<Client[]> {
-    const [{ data: clients, error: cErr }, { data: taskRefs, error: tErr }] = await Promise.all([
-      supabase!.from('clients').select('*').order('name', { ascending: true }),
-      supabase!.from('tasks').select('client_id'),
-    ]);
-    if (cErr) throw new Error(cErr.message);
-    if (tErr) throw new Error(tErr.message);
-
-    const counts = new Map<number, number>();
-    for (const r of taskRefs || []) {
-      if (r.client_id) counts.set(r.client_id, (counts.get(r.client_id) || 0) + 1);
+    if (clientsCache && Date.now() - clientsCache.ts < CACHE_TTL_MS) {
+      return clientsCache.data;
     }
-    return ((clients || []) as Client[]).map((c) => ({
-      ...c,
-      task_count: counts.get(c.id) || 0,
-    }));
+    if (clientsInFlight) {
+      return clientsInFlight;
+    }
+    clientsInFlight = (async () => {
+      const [{ data: clients, error: cErr }, { data: taskRefs, error: tErr }] = await Promise.all([
+        supabase!.from('clients').select('*').order('name', { ascending: true }),
+        supabase!.from('tasks').select('client_id'),
+      ]);
+      if (cErr) throw new Error(cErr.message);
+      if (tErr) throw new Error(tErr.message);
+
+      const counts = new Map<number, number>();
+      for (const r of taskRefs || []) {
+        if (r.client_id) counts.set(r.client_id, (counts.get(r.client_id) || 0) + 1);
+      }
+      const list = ((clients || []) as Client[]).map((c) => ({
+        ...c,
+        task_count: counts.get(c.id) || 0,
+      }));
+      clientsCache = { data: list, ts: Date.now() };
+      return list;
+    })().finally(() => {
+      clientsInFlight = null;
+    });
+    return clientsInFlight;
   },
 
   async createClient(payload: Partial<Client>): Promise<Client> {
@@ -202,6 +255,7 @@ const supabaseApi = {
       if (error.code === '23505') throw new Error('Nama client sudah ada');
       throw new Error(error.message);
     }
+    invalidateClientsCache();
     return { ...(data as Client), task_count: 0 };
   },
 
@@ -232,12 +286,14 @@ const supabaseApi = {
       if (error.code === '23505') throw new Error('Nama client sudah digunakan');
       throw new Error(error.message);
     }
+    invalidateClientsCache();
     return data as Client;
   },
 
   async deleteClient(id: number): Promise<{ deleted: boolean }> {
     const { error } = await supabase!.from('clients').delete().eq('id', id);
     if (error) throw new Error(error.message);
+    invalidateClientsCache();
     return { deleted: true };
   },
 
@@ -311,6 +367,7 @@ const supabaseApi = {
       .select(SB_TASK_SELECT)
       .single();
     if (error) throw new Error(error.message);
+    invalidateClientsCache();
     return flattenTask(data as unknown as RawSupabaseTask);
   },
 
@@ -375,6 +432,7 @@ const supabaseApi = {
     if (toInsert.length > 0) {
       const { error } = await supabase!.from('tasks').insert(toInsert);
       if (error) throw new Error(error.message);
+      invalidateClientsCache();
     }
     return { inserted: toInsert.length, skipped, errors };
   },
@@ -436,12 +494,14 @@ const supabaseApi = {
       .select(SB_TASK_SELECT)
       .single();
     if (error) throw new Error(error.message);
+    invalidateClientsCache();
     return flattenTask(data as unknown as RawSupabaseTask);
   },
 
   async deleteTask(id: number): Promise<{ deleted: boolean }> {
     const { error } = await supabase!.from('tasks').delete().eq('id', id);
     if (error) throw new Error(error.message);
+    invalidateClientsCache();
     return { deleted: true };
   },
 
