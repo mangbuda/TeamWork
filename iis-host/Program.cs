@@ -60,6 +60,8 @@ void InitDb()
             include_weekend INTEGER NOT NULL DEFAULT 0,
             target_value REAL,
             progress_value REAL,
+            plan_mandays REAL,
+            effort_mandays REAL,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE,
@@ -113,6 +115,18 @@ void InitDb()
     {
         using var alterCmd = conn.CreateCommand();
         alterCmd.CommandText = "ALTER TABLE tasks ADD COLUMN progress_value REAL;";
+        alterCmd.ExecuteNonQuery();
+    }
+    if (!cols.Contains("plan_mandays"))
+    {
+        using var alterCmd = conn.CreateCommand();
+        alterCmd.CommandText = "ALTER TABLE tasks ADD COLUMN plan_mandays REAL;";
+        alterCmd.ExecuteNonQuery();
+    }
+    if (!cols.Contains("effort_mandays"))
+    {
+        using var alterCmd = conn.CreateCommand();
+        alterCmd.CommandText = "ALTER TABLE tasks ADD COLUMN effort_mandays REAL;";
         alterCmd.ExecuteNonQuery();
     }
 }
@@ -502,13 +516,15 @@ app.MapPost("/api/tasks", async (HttpRequest req) =>
         : (startDate == endDate && IsWeekendStr(startDate) ? 1L : 0L);
     var targetVal = GetDouble(body, "target_value");
     var progressVal = GetDouble(body, "progress_value");
+    var planMandays = GetDouble(body, "plan_mandays");
+    var effortMandays = GetDouble(body, "effort_mandays");
     var now = DateTime.UtcNow.ToString("O");
 
     using var conn = OpenDb();
     using var cmd = conn.CreateCommand();
     cmd.CommandText = @"
-        INSERT INTO tasks (member_id, client_id, title, description, status, priority, start_date, end_date, has_target_range, include_weekend, target_value, progress_value, created_at, updated_at)
-        VALUES ($mid, $cid, $t, $d, $st, $pr, $sd, $ed, $hr, $iw, $tv, $pv, $now, $now);
+        INSERT INTO tasks (member_id, client_id, title, description, status, priority, start_date, end_date, has_target_range, include_weekend, target_value, progress_value, plan_mandays, effort_mandays, created_at, updated_at)
+        VALUES ($mid, $cid, $t, $d, $st, $pr, $sd, $ed, $hr, $iw, $tv, $pv, $pm, $em, $now, $now);
         SELECT last_insert_rowid();";
     cmd.Parameters.AddWithValue("$mid", memberId.Value);
     cmd.Parameters.AddWithValue("$cid", clientId.HasValue && clientId.Value > 0 ? clientId.Value : DBNull.Value);
@@ -522,6 +538,8 @@ app.MapPost("/api/tasks", async (HttpRequest req) =>
     cmd.Parameters.AddWithValue("$iw", includeWeekend);
     cmd.Parameters.AddWithValue("$tv", targetVal.HasValue ? targetVal.Value : DBNull.Value);
     cmd.Parameters.AddWithValue("$pv", progressVal.HasValue ? progressVal.Value : DBNull.Value);
+    cmd.Parameters.AddWithValue("$pm", planMandays.HasValue ? planMandays.Value : DBNull.Value);
+    cmd.Parameters.AddWithValue("$em", effortMandays.HasValue ? effortMandays.Value : DBNull.Value);
     cmd.Parameters.AddWithValue("$now", now);
     var id = (long)cmd.ExecuteScalar()!;
 
@@ -672,6 +690,20 @@ app.MapPut("/api/tasks/{id:long}", async (long id, HttpRequest req) =>
         progressValObj = pv.HasValue ? pv.Value : DBNull.Value;
     }
 
+    object planMandaysObj = existing.ContainsKey("plan_mandays") && existing["plan_mandays"] is not null ? existing["plan_mandays"]! : DBNull.Value;
+    if (body?.ContainsKey("plan_mandays") == true)
+    {
+        var pm = GetDouble(body, "plan_mandays");
+        planMandaysObj = pm.HasValue ? pm.Value : DBNull.Value;
+    }
+
+    object effortMandaysObj = existing.ContainsKey("effort_mandays") && existing["effort_mandays"] is not null ? existing["effort_mandays"]! : DBNull.Value;
+    if (body?.ContainsKey("effort_mandays") == true)
+    {
+        var em = GetDouble(body, "effort_mandays");
+        effortMandaysObj = em.HasValue ? em.Value : DBNull.Value;
+    }
+
     if (body?.ContainsKey("start_date") == true || body?.ContainsKey("end_date") == true)
     {
         var resolved = ResolveDates(body, startDate);
@@ -686,7 +718,7 @@ app.MapPut("/api/tasks/{id:long}", async (long id, HttpRequest req) =>
         UPDATE tasks
         SET member_id = $mid, client_id = $cid, title = $t, description = $d, status = $st, priority = $pr,
             start_date = $sd, end_date = $ed, has_target_range = $hr, include_weekend = $iw,
-            target_value = $tv, progress_value = $pv, updated_at = $now
+            target_value = $tv, progress_value = $pv, plan_mandays = $pm, effort_mandays = $em, updated_at = $now
         WHERE id = $id";
     updCmd.Parameters.AddWithValue("$mid", memberId);
     updCmd.Parameters.AddWithValue("$cid", clientIdVal);
@@ -700,6 +732,8 @@ app.MapPut("/api/tasks/{id:long}", async (long id, HttpRequest req) =>
     updCmd.Parameters.AddWithValue("$iw", includeWeekend);
     updCmd.Parameters.AddWithValue("$tv", targetValObj);
     updCmd.Parameters.AddWithValue("$pv", progressValObj);
+    updCmd.Parameters.AddWithValue("$pm", planMandaysObj);
+    updCmd.Parameters.AddWithValue("$em", effortMandaysObj);
     updCmd.Parameters.AddWithValue("$now", now);
     updCmd.Parameters.AddWithValue("$id", id);
     updCmd.ExecuteNonQuery();

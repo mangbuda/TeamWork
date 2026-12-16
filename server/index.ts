@@ -305,12 +305,14 @@ app.post('/api/tasks', (req, res) => {
       : 0;
   const target_value = parseOptionalNumber(body.target_value);
   const progress_value = parseOptionalNumber(body.progress_value);
+  const plan_mandays = parseOptionalNumber(body.plan_mandays);
+  const effort_mandays = parseOptionalNumber(body.effort_mandays);
   const now = new Date().toISOString();
 
   const info = db
     .prepare(`
-      INSERT INTO tasks (member_id, client_id, title, description, status, priority, start_date, end_date, has_target_range, include_weekend, target_value, progress_value, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO tasks (member_id, client_id, title, description, status, priority, start_date, end_date, has_target_range, include_weekend, target_value, progress_value, plan_mandays, effort_mandays, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       memberId,
@@ -325,6 +327,8 @@ app.post('/api/tasks', (req, res) => {
       include_weekend,
       target_value,
       progress_value,
+      plan_mandays,
+      effort_mandays,
       now,
       now
     );
@@ -431,6 +435,14 @@ app.put('/api/tasks/:id', (req, res) => {
     body.progress_value !== undefined
       ? parseOptionalNumber(body.progress_value)
       : (existing.progress_value as number | null) ?? null;
+  const plan_mandays =
+    body.plan_mandays !== undefined
+      ? parseOptionalNumber(body.plan_mandays)
+      : (existing.plan_mandays as number | null) ?? null;
+  const effort_mandays =
+    body.effort_mandays !== undefined
+      ? parseOptionalNumber(body.effort_mandays)
+      : (existing.effort_mandays as number | null) ?? null;
 
   if (body.start_date !== undefined || body.end_date !== undefined) {
     const resolved = resolveDates(body, String(existing.start_date));
@@ -442,7 +454,7 @@ app.put('/api/tasks/:id', (req, res) => {
   const now = new Date().toISOString();
   db.prepare(`
     UPDATE tasks
-    SET member_id = ?, client_id = ?, title = ?, description = ?, status = ?, priority = ?, start_date = ?, end_date = ?, has_target_range = ?, include_weekend = ?, target_value = ?, progress_value = ?, updated_at = ?
+    SET member_id = ?, client_id = ?, title = ?, description = ?, status = ?, priority = ?, start_date = ?, end_date = ?, has_target_range = ?, include_weekend = ?, target_value = ?, progress_value = ?, plan_mandays = ?, effort_mandays = ?, updated_at = ?
     WHERE id = ?
   `).run(
     memberId,
@@ -457,6 +469,8 @@ app.put('/api/tasks/:id', (req, res) => {
     include_weekend,
     target_value,
     progress_value,
+    plan_mandays,
+    effort_mandays,
     now,
     id
   );

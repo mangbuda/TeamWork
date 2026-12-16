@@ -38,6 +38,8 @@ export interface Task {
   include_weekend?: number;
   target_value?: number | null;
   progress_value?: number | null;
+  plan_mandays?: number | null;
+  effort_mandays?: number | null;
   created_at: string;
   updated_at: string;
   member_name?: string;

@@ -361,6 +361,8 @@ const supabaseApi = {
         include_weekend,
         target_value: parseOptNum(payload.target_value),
         progress_value: parseOptNum(payload.progress_value),
+        plan_mandays: parseOptNum(payload.plan_mandays),
+        effort_mandays: parseOptNum(payload.effort_mandays),
         created_at: now,
         updated_at: now,
       })
@@ -488,6 +490,14 @@ const supabaseApi = {
           payload.progress_value !== undefined
             ? parseOptNum(payload.progress_value)
             : existing.progress_value ?? null,
+        plan_mandays:
+          payload.plan_mandays !== undefined
+            ? parseOptNum(payload.plan_mandays)
+            : existing.plan_mandays ?? null,
+        effort_mandays:
+          payload.effort_mandays !== undefined
+            ? parseOptNum(payload.effort_mandays)
+            : existing.effort_mandays ?? null,
         updated_at: new Date().toISOString(),
       })
       .eq('id', id)

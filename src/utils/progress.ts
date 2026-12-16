@@ -34,3 +34,7 @@ export function getTaskProgress(
 export function formatNum(n: number): string {
   return Number.isInteger(n) ? n.toLocaleString('id-ID') : n.toLocaleString('id-ID', { maximumFractionDigits: 2 });
 }
+
+export function isTaskOverdue(task: Pick<Task, 'status' | 'end_date'>, todayYmd: string): boolean {
+  return task.status !== 'Done' && Boolean(task.end_date) && task.end_date < todayYmd;
+}

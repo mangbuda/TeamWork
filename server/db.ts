@@ -50,6 +50,8 @@ db.exec(`
     include_weekend INTEGER NOT NULL DEFAULT 0,
     target_value REAL,
     progress_value REAL,
+    plan_mandays REAL,
+    effort_mandays REAL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE,
@@ -76,4 +78,10 @@ if (!colNames.has('target_value')) {
 }
 if (!colNames.has('progress_value')) {
   db.exec('ALTER TABLE tasks ADD COLUMN progress_value REAL;');
+}
+if (!colNames.has('plan_mandays')) {
+  db.exec('ALTER TABLE tasks ADD COLUMN plan_mandays REAL;');
+}
+if (!colNames.has('effort_mandays')) {
+  db.exec('ALTER TABLE tasks ADD COLUMN effort_mandays REAL;');
 }

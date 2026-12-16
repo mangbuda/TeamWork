@@ -68,6 +68,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const [includeWeekend, setIncludeWeekend] = useState(false);
   const [targetValue, setTargetValue] = useState('');
   const [progressValue, setProgressValue] = useState('');
+  const [planMandays, setPlanMandays] = useState('');
+  const [effortMandays, setEffortMandays] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [confirmState, setConfirmState] = useState<{
@@ -107,6 +109,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     setIncludeWeekend(isWeekend(date));
     setTargetValue('');
     setProgressValue('');
+    setPlanMandays('');
+    setEffortMandays('');
     setError('');
   }
 
@@ -132,6 +136,14 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     setProgressValue(
       task.progress_value !== null && task.progress_value !== undefined
         ? String(task.progress_value)
+        : ''
+    );
+    setPlanMandays(
+      task.plan_mandays !== null && task.plan_mandays !== undefined ? String(task.plan_mandays) : ''
+    );
+    setEffortMandays(
+      task.effort_mandays !== null && task.effort_mandays !== undefined
+        ? String(task.effort_mandays)
         : ''
     );
     setError('');
@@ -177,6 +189,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
             include_weekend: includeWeekend ? 1 : 0,
             target_value: targetValue.trim() !== '' ? Number(targetValue) : null,
             progress_value: progressValue.trim() !== '' ? Number(progressValue) : null,
+            plan_mandays: planMandays.trim() !== '' ? Number(planMandays) : null,
+            effort_mandays: effortMandays.trim() !== '' ? Number(effortMandays) : null,
             clicked_date: date,
           };
           if (editingTask) {
@@ -380,6 +394,16 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                                 : `${formatReadableDate(t.start_date)} → ${formatReadableDate(t.end_date)}`}
                             </span>
                             <span>Prioritas: {t.priority}</span>
+                            {(t.plan_mandays !== null && t.plan_mandays !== undefined) && (
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 font-medium">
+                                Plan: {formatNum(Number(t.plan_mandays))} MD
+                              </span>
+                            )}
+                            {(t.effort_mandays !== null && t.effort_mandays !== undefined) && (
+                              <span className="px-1.5 py-0.5 rounded bg-teal-50 border border-teal-200 text-teal-700 font-medium">
+                                Effort: {formatNum(Number(t.effort_mandays))} MD
+                              </span>
+                            )}
                             {t.include_weekend === 1 && (
                               <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 font-medium">
                                 Termasuk Weekend
@@ -633,6 +657,40 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                     </div>
                   );
                 })()}
+              </div>
+
+              {/* Plan Mandays & Effort Mandays (Opsional) */}
+              <div className="p-3 rounded-xl bg-white border border-slate-200">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Plan Mandays (Angka, Opsional)
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      value={planMandays}
+                      onChange={(e) => setPlanMandays(e.target.value)}
+                      placeholder="Contoh: 2"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Effort Mandays (Angka, Opsional)
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      value={effortMandays}
+                      onChange={(e) => setEffortMandays(e.target.value)}
+                      placeholder="Contoh: 1.5"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
               </div>
 
               <div>

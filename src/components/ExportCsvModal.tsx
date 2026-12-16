@@ -180,6 +180,8 @@ export const ExportCsvModal: React.FC<ExportCsvModalProps> = ({
           'Target',
           'Progress',
           'Persentase (%)',
+          'Plan Mandays',
+          'Effort Mandays',
           'Catatan',
         ].join(delimiter)
       );
@@ -206,6 +208,16 @@ export const ExportCsvModal: React.FC<ExportCsvModalProps> = ({
               delimiter
             ),
             escapeCsvCell(prog ? `${prog.percent}%` : '', delimiter),
+            escapeCsvCell(
+              t.plan_mandays !== null && t.plan_mandays !== undefined ? String(t.plan_mandays) : '',
+              delimiter
+            ),
+            escapeCsvCell(
+              t.effort_mandays !== null && t.effort_mandays !== undefined
+                ? String(t.effort_mandays)
+                : '',
+              delimiter
+            ),
             escapeCsvCell(t.description || '', delimiter),
           ].join(delimiter)
         );

@@ -10,8 +10,8 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import type { Client, YearlyDashboardData } from '../types';
-import { MONTHS_SHORT_ID, MONTHS_ID, formatReadableDate } from '../utils/date';
-import { formatNum, getTaskProgress } from '../utils/progress';
+import { MONTHS_SHORT_ID, MONTHS_ID, formatReadableDate, getTodayYMD } from '../utils/date';
+import { formatNum, getTaskProgress, isTaskOverdue } from '../utils/progress';
 import { Avatar } from '../components/Avatar';
 import { StatusIcon, statusBadgeClass } from '../components/TaskModal';
 
@@ -102,6 +102,16 @@ export const YearlyDashboard: React.FC<YearlyDashboardProps> = ({ clients, isAdm
   }, [data]);
 
   const doneTotal = filteredTasks.filter((t) => t.status === 'Done').length;
+  const today = getTodayYMD();
+  const overdueTotal = filteredTasks.filter((t) => isTaskOverdue(t, today)).length;
+  const totalPlanMd = filteredTasks.reduce(
+    (sum, t) => sum + (t.plan_mandays != null ? Number(t.plan_mandays) : 0),
+    0
+  );
+  const totalEffortMd = filteredTasks.reduce(
+    (sum, t) => sum + (t.effort_mandays != null ? Number(t.effort_mandays) : 0),
+    0
+  );
 
   return (
     <div className="space-y-6">
@@ -271,8 +281,18 @@ export const YearlyDashboard: React.FC<YearlyDashboardProps> = ({ clients, isAdm
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
         <div className="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Log Pekerjaan Tahun {year} ({filteredTasks.length})
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2 flex-wrap">
+              <span>Log Pekerjaan Tahun {year} ({filteredTasks.length})</span>
+              {overdueTotal > 0 && (
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700 border border-rose-200">
+                  {overdueTotal} lewat deadline
+                </span>
+              )}
+              {(totalPlanMd > 0 || totalEffortMd > 0) && (
+                <span className="text-xs font-medium text-slate-500">
+                  • Plan {formatNum(totalPlanMd)} MD / Effort {formatNum(totalEffortMd)} MD
+                </span>
+              )}
             </h2>
             <p className="text-xs text-slate-500">Daftar lengkap aktivitas tim selama setahun</p>
           </div>
@@ -332,89 +352,130 @@ export const YearlyDashboard: React.FC<YearlyDashboardProps> = ({ clients, isAdm
                   <th className="py-3 px-4">Member</th>
                   <th className="py-3 px-4">Client</th>
                   <th className="py-3 px-4">Pekerjaan</th>
+                  <th className="py-3 px-4">Mandays (Plan / Effort)</th>
                   <th className="py-3 px-4">Target / Progress</th>
                   <th className="py-3 px-4">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {filteredTasks.map((t) => (
-                  <tr key={t.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-4 whitespace-nowrap text-xs text-slate-600">
-                      {t.start_date === t.end_date
-                        ? formatReadableDate(t.start_date)
-                        : `${formatReadableDate(t.start_date)} → ${formatReadableDate(t.end_date)}`}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <Avatar
-                          src={memberById.get(t.member_id)?.avatar_url || t.member_avatar}
-                          name={t.member_name || 'TM'}
-                          color={memberById.get(t.member_id)?.color}
-                          size="sm"
-                        />
-                        <span className="text-xs font-medium text-slate-800">{t.member_name}</span>
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      {t.client_name ? (
-                        <span
-                          className="px-2 py-0.5 rounded-full text-[11px] font-semibold text-white"
-                          style={{ backgroundColor: t.client_color || '#6366F1' }}
-                        >
-                          {t.client_code || t.client_name}
-                        </span>
-                      ) : (
-                        <span className="text-xs text-slate-400">—</span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-medium text-slate-900 text-xs sm:text-sm">{t.title}</div>
-                      {t.description && (
-                        <div className="text-xs text-slate-500 line-clamp-1">{t.description}</div>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      {(() => {
-                        const prog = getTaskProgress(t);
-                        if (!prog) return <span className="text-xs text-slate-400">—</span>;
-                        return (
-                          <div className="w-28">
-                            <div className="flex items-center justify-between text-[11px] font-semibold mb-0.5">
-                              <span className="text-slate-600">
-                                {formatNum(prog.progress)}/{formatNum(prog.target)}
-                              </span>
-                              <span
-                                className={
-                                  prog.percent >= 100 ? 'text-emerald-600' : 'text-blue-600'
-                                }
-                              >
-                                {prog.percent}%
-                              </span>
-                            </div>
-                            <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden">
-                              <div
-                                className={`h-full rounded-full ${
-                                  prog.percent >= 100 ? 'bg-emerald-500' : 'bg-blue-600'
-                                }`}
-                                style={{ width: `${prog.barPercent}%` }}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })()}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${statusBadgeClass(
-                          t.status
-                        )}`}
+                {filteredTasks.map((t) => {
+                  const overdue = isTaskOverdue(t, today);
+                  return (
+                    <tr
+                      key={t.id}
+                      className={
+                        overdue
+                          ? 'bg-rose-50 hover:bg-rose-100/75'
+                          : 'hover:bg-slate-50/70'
+                      }
+                    >
+                      <td
+                        className={`py-3 px-4 whitespace-nowrap text-xs ${
+                          overdue ? 'text-rose-700 font-semibold' : 'text-slate-600'
+                        }`}
                       >
-                        <StatusIcon status={t.status} />
-                        {t.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                        <div>
+                          {t.start_date === t.end_date
+                            ? formatReadableDate(t.start_date)
+                            : `${formatReadableDate(t.start_date)} → ${formatReadableDate(t.end_date)}`}
+                        </div>
+                        {overdue && (
+                          <span className="inline-block mt-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-700 border border-rose-200">
+                            Terlambat
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <Avatar
+                            src={memberById.get(t.member_id)?.avatar_url || t.member_avatar}
+                            name={t.member_name || 'TM'}
+                            color={memberById.get(t.member_id)?.color}
+                            size="sm"
+                          />
+                          <span className="text-xs font-medium text-slate-800">{t.member_name}</span>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        {t.client_name ? (
+                          <span
+                            className="px-2 py-0.5 rounded-full text-[11px] font-semibold text-white"
+                            style={{ backgroundColor: t.client_color || '#6366F1' }}
+                          >
+                            {t.client_code || t.client_name}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-slate-900 text-xs sm:text-sm">{t.title}</div>
+                        {t.description && (
+                          <div className="text-xs text-slate-500 line-clamp-1">{t.description}</div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        {(t.plan_mandays !== null && t.plan_mandays !== undefined) ||
+                        (t.effort_mandays !== null && t.effort_mandays !== undefined) ? (
+                          <div className="flex items-center gap-1 flex-wrap">
+                            {t.plan_mandays !== null && t.plan_mandays !== undefined && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                P: {formatNum(Number(t.plan_mandays))} MD
+                              </span>
+                            )}
+                            {t.effort_mandays !== null && t.effort_mandays !== undefined && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-teal-50 text-teal-700 border border-teal-200">
+                                E: {formatNum(Number(t.effort_mandays))} MD
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        {(() => {
+                          const prog = getTaskProgress(t);
+                          if (!prog) return <span className="text-xs text-slate-400">—</span>;
+                          return (
+                            <div className="w-28">
+                              <div className="flex items-center justify-between text-[11px] font-semibold mb-0.5">
+                                <span className="text-slate-600">
+                                  {formatNum(prog.progress)}/{formatNum(prog.target)}
+                                </span>
+                                <span
+                                  className={
+                                    prog.percent >= 100 ? 'text-emerald-600' : 'text-blue-600'
+                                  }
+                                >
+                                  {prog.percent}%
+                                </span>
+                              </div>
+                              <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${
+                                    prog.percent >= 100 ? 'bg-emerald-500' : 'bg-blue-600'
+                                  }`}
+                                  style={{ width: `${prog.barPercent}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${statusBadgeClass(
+                            t.status
+                          )}`}
+                        >
+                          <StatusIcon status={t.status} />
+                          {t.status}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
